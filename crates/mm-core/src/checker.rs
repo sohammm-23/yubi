@@ -116,7 +116,15 @@ pub struct Counterexample {
 /// `config/default.toml` except for the sizes noted in the task.
 pub fn checker_agent_config() -> AgentConfig {
     AgentConfig {
-        quote: crate::config::QuoteConfig::NEUTRAL,
+        // The shipping quote settings, so the exhaustive search covers the
+        // exact reconcile / minimum-distance / own-size-exclusion paths that
+        // run in production. Only the risk sizes below differ (they are
+        // shrunk so every limit violation is reachable inside the search).
+        quote: crate::config::QuoteConfig {
+            requote_ticks: 2,
+            min_quote_ticks: 2,
+            exclude_own_from_book: true,
+        },
         signals: SignalConfig {
             depth_cap: 10,
             vol_halflife_events: 100.0,

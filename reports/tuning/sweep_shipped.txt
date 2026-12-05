@@ -1,0 +1,23 @@
+   Compiling mm-core v0.1.0 (/Users/soham/Desktop/yubi/crates/mm-core)
+   Compiling mm-sim v0.1.0 (/Users/soham/Desktop/yubi/crates/mm-sim)
+   Compiling mm-lab v0.1.0 (/Users/soham/Desktop/yubi/crates/mm-lab)
+    Finished `release` profile [optimized] target(s) in 8.35s
+     Running `target/release/examples/sweep --seeds 20 --variant 'shipped:'`
+
+legend: mean = per-seed PnL mean (ticks x lots); ci95 = half-width; fills = mean fills/run (buy/sell);
+spread/adverse/fees/resid = mean attribution per run (ticks); |pos| = mean end |position|; ev = mean events/run;
+bid/ask/both = %% of steps with a resting bid / ask / both (top-of-book proxy; contaminated in crowded/spoofed);
+bD/aD = mean distance of our resting quote from the true value (ticks); spr = mean quoted spread when both rest;
+robust = mean over scenarios of the scenario mean.
+
+variant shipped (baseline shipped)
+scenario                    mean ± ci95   fills  buy/sell  spread adverse  fees   resid |pos|    ev  bid%  ask% both%    bD   aD  spr   Δmean
+benign       884.5 ± 110.6 [774.6, 995.8]   457.4   229/228   889.6    -9.0     0     3.8  4.85  6717    50    48    31  2.8  2.8  5.7    +0.0
+crowded      293.6 ± 30.9 [264.8, 326.6]   187.4     94/94   310.9    -3.3     0   -13.9  0.55 67182    83    86    74  2.7  2.6  5.5    +0.0
+manipulated  4102.2 ± 217.2 [3875.2, 4309.6]  1681.3   842/839  4185.8     0.7     0   -84.3 11.00 14769    43    50    15  2.7  2.5  5.5    +0.0
+mixed        812.9 ± 112.5 [696.2, 921.1]   436.4   218/218   806.4   -21.3     0    27.8  2.55  6783    43    50    27  2.9  2.9  6.0    +0.0
+spoofed      744.7 ± 91.7 [654.4, 837.7]   420.4   211/210   758.2   -24.6     0    11.1  4.05  7024    45    49    26  2.7  2.8  6.0    +0.0
+switching    919.0 ± 106.6 [806.1, 1019.3]   500.4   248/252   937.5   -16.1     0    -2.4  7.45  6853    53    52    32  2.9  2.8  5.7    +0.0
+toxic        247.8 ± 107.5 [144.7, 359.6]   386.1   193/193   650.7   -83.1     0  -319.8  3.85  6862    42    37    16  3.2  3.1  6.4    +0.0
+ROBUST                           1143.5                                                             worst 247.8                                   
+

@@ -265,7 +265,42 @@ impl Oms {
     /// Output order is every cancel (bid side first, then ask side), then every
     /// place (bid then ask). Order state is not touched here; that happens in
     /// [`Oms::on_sent`] after the risk gate approves the command.
+    ///
+    /// This is [`Oms::reconcile_with`] with no hysteresis, the pre-`QuoteConfig`
+    /// behaviour: an order is kept only when its price and remaining size
+    /// already equal the target.
     pub fn reconcile(&mut self, target: &TargetTicks, out: &mut Vec<Command>) {
+        self.reconcile_with(target, 0, out);
+    }
+
+    /// Turn the target book into the fewest cancels and places, keeping a
+    /// resting quote that is close enough to the new target.
+    ///
+    /// A working order (PendingNew or Live) on a side is kept instead of being
+    /// cancelled and replaced when all of the following hold:
+    ///
+    /// * That side still has a target.
+    /// * It rests on the **safe** side of the target, never more aggressive
+    ///   than it. For a bid that is `target_px - requote_ticks <= resting_px <=
+    ///   target_px`; for an ask it is `target_px <= resting_px <= target_px +
+    ///   requote_ticks`. Keeping a quote that became tighter than the target
+    ///   (the target moved away from the market: a bid target fell or an ask
+    ///   target rose) is never allowed, so that direction always requotes at
+    ///   once.
+    /// * Its remaining quantity is at least one lot and no larger than the
+    ///   target size. A partially filled order therefore stays in place (this
+    ///   is the "do not cancel/replace a partially filled order" rule); a
+    ///   target that shrank below the resting size is replaced.
+    ///
+    /// With `requote_ticks == 0` the price test reduces to an exact match and
+    /// the size test to an exact remaining-size match, so this is byte-for-byte
+    /// the behaviour of [`Oms::reconcile`] before hysteresis existed.
+    pub fn reconcile_with(
+        &mut self,
+        target: &TargetTicks,
+        requote_ticks: i64,
+        out: &mut Vec<Command>,
+    ) {
         // At most one place per side. Kept in a fixed array so `reconcile`
         // does not allocate.
         let mut places: [Option<Command>; 2] = [None, None];
@@ -285,17 +320,9 @@ impl Oms {
                     }
                 }
                 Some((px, qty)) => {
-                    // Keep the lowest-id candidate that already matches price
-                    // and remaining size, so it keeps queue priority.
-                    let mut keep = None;
-                    for order in self.orders.values() {
-                        if order.side != side || !order.state.is_working() {
-                            continue;
-                        }
-                        if keep.is_none() && order.px == px && order.remaining() == qty.get() {
-                            keep = Some(order.id);
-                        }
-                    }
+                    // Keep the lowest-id candidate that is close enough, so it
+                    // keeps queue priority.
+                    let keep = self.keep_candidate(side, px, qty, requote_ticks);
 
                     for order in self.orders.values() {
                         if order.side != side || !order.state.is_working() {
@@ -321,6 +348,49 @@ impl Oms {
         }
 
         out.extend(places.into_iter().flatten());
+    }
+
+    /// Lowest-id working order on `side` that may be kept for this target.
+    fn keep_candidate(
+        &self,
+        side: Side,
+        target_px: Px,
+        target_qty: Qty,
+        requote_ticks: i64,
+    ) -> Option<OrderId> {
+        let mut keep: Option<OrderId> = None;
+        for order in self.orders.values() {
+            if order.side != side || !order.state.is_working() {
+                continue;
+            }
+            let remaining = order.remaining();
+            let price_ok = match side {
+                // A bid may sit at the target or up to `requote_ticks` below
+                // it, never above it (above would be more aggressive).
+                Side::Bid => {
+                    target_px.0.saturating_sub(requote_ticks) <= order.px.0
+                        && order.px.0 <= target_px.0
+                }
+                // An ask may sit at the target or up to `requote_ticks` above
+                // it, never below it (below would be more aggressive).
+                Side::Ask => {
+                    target_px.0 <= order.px.0
+                        && order.px.0 <= target_px.0.saturating_add(requote_ticks)
+                }
+            };
+            let size_ok = if requote_ticks == 0 {
+                remaining == target_qty.get()
+            } else {
+                remaining >= 1 && remaining <= target_qty.get()
+            };
+            if price_ok && size_ok {
+                match keep {
+                    Some(current) if current <= order.id => {}
+                    _ => keep = Some(order.id),
+                }
+            }
+        }
+        keep
     }
 
     /// Cancel every non-terminal order.
@@ -372,6 +442,22 @@ impl Oms {
 
     pub fn order(&self, id: OrderId) -> Option<&Order> {
         self.orders.get(&id)
+    }
+
+    /// Total remaining quantity of non-terminal own orders resting exactly at
+    /// `px` on `side`.
+    ///
+    /// Used to remove our own size from the top of book before the signals see
+    /// it. Includes PendingNew and PendingCancel orders, since both may still
+    /// rest at the venue.
+    pub fn own_remaining_at(&self, side: Side, px: Px) -> u32 {
+        let mut total: u32 = 0;
+        for order in self.orders.values() {
+            if order.side == side && order.state.is_open() && order.px == px {
+                total = total.saturating_add(order.remaining());
+            }
+        }
+        total
     }
 
     /// Best non-terminal own price on `side`.
@@ -824,6 +910,107 @@ mod tests {
                     id: OrderId(4),
                     side: Side::Ask,
                     px: Px(102),
+                    qty: q(10),
+                    post_only: true,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn reconcile_hysteresis_keeps_a_quote_one_tick_behind_target() {
+        let mut oms = Oms::new();
+        let bid = place(&mut oms, Side::Bid, 100, 10);
+        let ask = place(&mut oms, Side::Ask, 101, 10);
+        oms.on_event(&ack(bid));
+        oms.on_event(&ack(ask));
+
+        // The bid target rose to 101 and the ask target fell to 100, so each
+        // resting quote is one tick behind (less aggressive than) its target.
+        let mut out = Vec::new();
+        oms.reconcile_with(
+            &TargetTicks {
+                bid: Some((Px(101), q(10))),
+                ask: Some((Px(100), q(10))),
+            },
+            1,
+            &mut out,
+        );
+        assert!(out.is_empty(), "expected both quotes kept, got {out:?}");
+    }
+
+    #[test]
+    fn reconcile_hysteresis_replaces_a_quote_more_aggressive_than_target() {
+        let mut oms = Oms::new();
+        let bid = place(&mut oms, Side::Bid, 101, 10);
+        let ask = place(&mut oms, Side::Ask, 99, 10);
+
+        // Targets moved away from the market: the resting bid is above its
+        // target and the resting ask below its target. Both are now tighter
+        // than intended, so both must be cancelled and replaced at once.
+        let mut out = Vec::new();
+        oms.reconcile_with(
+            &TargetTicks {
+                bid: Some((Px(100), q(10))),
+                ask: Some((Px(100), q(10))),
+            },
+            1,
+            &mut out,
+        );
+        assert_eq!(
+            out,
+            vec![
+                Command::Cancel { id: bid },
+                Command::Cancel { id: ask },
+                Command::Place {
+                    id: OrderId(3),
+                    side: Side::Bid,
+                    px: Px(100),
+                    qty: q(10),
+                    post_only: true,
+                },
+                Command::Place {
+                    id: OrderId(4),
+                    side: Side::Ask,
+                    px: Px(100),
+                    qty: q(10),
+                    post_only: true,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn reconcile_hysteresis_keeps_a_partially_filled_order() {
+        let mut oms = Oms::new();
+        let bid = place(&mut oms, Side::Bid, 100, 10);
+        // Four lots fill, leaving six. The target is still ten.
+        oms.on_event(&fill(bid, Side::Bid, 100, 4));
+
+        let target = TargetTicks {
+            bid: Some((Px(100), q(10))),
+            ask: None,
+        };
+
+        // With hysteresis the partial fill stays; it is not cancelled and
+        // replaced by a fresh full-size order.
+        let mut keep = Vec::new();
+        oms.reconcile_with(&target, 1, &mut keep);
+        assert!(keep.is_empty(), "partial fill was replaced: {keep:?}");
+        assert_eq!(oms.order(bid).expect("order").filled, 4);
+
+        // Without hysteresis (the neutral config) it is replaced, preserving
+        // the pre-knob behaviour.
+        let mut strict = Vec::new();
+        oms.reconcile_with(&target, 0, &mut strict);
+        assert_eq!(
+            strict,
+            vec![
+                Command::Cancel { id: bid },
+                Command::Place {
+                    id: OrderId(2),
+                    side: Side::Bid,
+                    px: Px(100),
                     qty: q(10),
                     post_only: true,
                 },

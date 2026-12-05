@@ -520,3 +520,71 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 512, ..ProptestConfig::default() })]
+
+    /// (d) No approved place is outside the absolute live band, the old
+    /// sigma-scaled band cannot open it, and no approved price is
+    /// non-positive or large enough to overflow `px * max_order_qty`.
+    #[test]
+    fn approved_places_respect_the_absolute_band(
+        fair_milli in -100_000i64..100_000,
+        sigma_milli in 0u32..100_000,
+        px in -200_000i64..200_000,
+        qty in 1u32..=50,
+        is_bid in any::<bool>(),
+        post_only in any::<bool>(),
+    ) {
+        let mut cfg = prop_cfg();
+        cfg.max_band_ticks = 6;
+        cfg.price_band_sigmas = 1e9; // effectively unbounded sigma band
+        cfg.min_band_ticks = 1;
+        cfg.max_position = 1_000;
+        cfg.max_order_qty = 50;
+        cfg.max_open_orders = 10;
+
+        let ctx = RiskContext {
+            now: Nanos(10_000),
+            exposure: Exposure::default(),
+            fair: fair_milli as f64 / 1_000.0,
+            sigma: sigma_milli as f64 / 1_000.0,
+            best_bid: Some(Px(px - 1)),
+            best_ask: Some(Px(px + 1)),
+            own_bid: None,
+            own_ask: None,
+            last_book_at: Some(Nanos(9_999)),
+            equity: 0,
+            has_violation: false,
+        };
+        let cmd = Command::Place {
+            id: OrderId(1),
+            side: side(is_bid),
+            px: Px(px),
+            qty: Qty::new(qty).expect("generated quantity is nonzero"),
+            post_only,
+        };
+
+        let mut gate = RiskGate::new(&cfg);
+        let mut out = Vec::new();
+        gate.check(&[cmd], &ctx, &mut out);
+
+        for approved in &out {
+            if let Command::Place { px, .. } = approved.command() {
+                prop_assert!(*px > Px(0), "approved non-positive price {px:?}");
+                prop_assert!(
+                    (px.0 as f64 - ctx.fair).abs() <= cfg.max_band_ticks as f64 + 1e-9,
+                    "approved place {} is outside the {}-tick band around {}",
+                    px.0,
+                    cfg.max_band_ticks,
+                    ctx.fair,
+                );
+                prop_assert!(
+                    px.0.checked_mul(i64::from(cfg.max_order_qty)).is_some(),
+                    "approved price {} overflows cash arithmetic",
+                    px.0,
+                );
+            }
+        }
+    }
+}

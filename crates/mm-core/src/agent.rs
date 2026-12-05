@@ -2,7 +2,8 @@
 
 use crate::config::AgentConfig;
 use crate::domain::{
-    Approved, BookView, Command, Event, Nanos, Px, Qty, QuoteSide, Side, TargetTicks, to_tick,
+    Approved, BookView, Command, Event, Level, Nanos, Px, Qty, QuoteSide, Side, TargetTicks,
+    to_tick,
 };
 use crate::learner::Learner;
 use crate::oms::{Oms, OrderState, Terminal};
@@ -100,7 +101,16 @@ impl Agent {
                 }
             }
             Event::Book { at, view } => {
-                self.signals.on_book(view);
+                // The signal estimators may see a book with our own resting
+                // size removed, so the microprice is not pulled toward the
+                // side we are missing. The raw view is kept for the risk
+                // gate's post-only checks.
+                let signal_view = if self.cfg.quote.exclude_own_from_book {
+                    self.book_without_own(view)
+                } else {
+                    *view
+                };
+                self.signals.on_book(&signal_view);
                 self.last_book_at = Some(*at);
                 self.last_book = *view;
             }
@@ -119,12 +129,24 @@ impl Agent {
         let snapshot = self.signals.snapshot();
         let fair = snapshot.map_or(f64::NAN, |s| s.fair);
         let sigma = snapshot.map_or(f64::NAN, |s| s.sigma);
-        let (best_bid, best_ask) = match snapshot {
-            Some(s) => (s.best_bid, s.best_ask),
-            None => (
+        // Post-only checks need the real book, so when the signals see a book
+        // with our own size removed the gate must use the raw top of book
+        // instead. With the neutral quote config the signal snapshot is the
+        // raw book (and keeps the previous level across a one-sided update),
+        // so keep using it to preserve the pre-knob behaviour exactly.
+        let (best_bid, best_ask) = if self.cfg.quote.exclude_own_from_book {
+            (
                 self.last_book.bid.map(|level| level.px),
                 self.last_book.ask.map(|level| level.px),
-            ),
+            )
+        } else {
+            match snapshot {
+                Some(s) => (s.best_bid, s.best_ask),
+                None => (
+                    self.last_book.bid.map(|level| level.px),
+                    self.last_book.ask.map(|level| level.px),
+                ),
+            }
         };
         let equity = self.equity(fair);
         self.last_equity = equity;
@@ -163,17 +185,21 @@ impl Agent {
         // Step 4: the learner's combined target in float ticks.
         let quotes = self.learner.decide(&snapshot, self.oms.position());
 
-        // Step 5: round to ticks and reconcile.
-        let target = TargetTicks {
+        // Step 5: round to ticks, widen to the minimum quote distance, then
+        // reconcile.
+        let mut target = TargetTicks {
             bid: round_quote(quotes.bid, Side::Bid),
             ask: round_quote(quotes.ask, Side::Ask),
         };
+        widen_to_min_quote(&mut target, snapshot.fair, self.cfg.quote.min_quote_ticks);
         let bid_delta = target.bid.map(|(px, _)| snapshot.fair - px.0 as f64);
         let ask_delta = target.ask.map(|(px, _)| px.0 as f64 - snapshot.fair);
         self.signals.on_quoting(bid_delta, ask_delta);
 
         self.scratch.clear();
-        self.oms.reconcile(&target, &mut self.scratch);
+        let requote_ticks = self.cfg.quote.requote_ticks;
+        self.oms
+            .reconcile_with(&target, requote_ticks, &mut self.scratch);
 
         // Step 6: filter through the risk gate, then tell the OMS what it sent.
         self.settle(&ctx, out);
@@ -239,6 +265,36 @@ impl Agent {
         self.risk.state()
     }
 
+    /// The top of book with our own resting size at the touch price removed.
+    ///
+    /// A side whose whole displayed quantity is ours becomes `None`, which the
+    /// signal estimators read as "no level on this side" and skip the
+    /// microprice update for. Allocation-free: `BookView` is `Copy`.
+    fn book_without_own(&self, view: &BookView) -> BookView {
+        BookView {
+            bid: view.bid.and_then(|level| {
+                let qty = level
+                    .qty
+                    .saturating_sub(self.oms.own_remaining_at(Side::Bid, level.px));
+                if qty == 0 {
+                    None
+                } else {
+                    Some(Level { px: level.px, qty })
+                }
+            }),
+            ask: view.ask.and_then(|level| {
+                let qty = level
+                    .qty
+                    .saturating_sub(self.oms.own_remaining_at(Side::Ask, level.px));
+                if qty == 0 {
+                    None
+                } else {
+                    Some(Level { px: level.px, qty })
+                }
+            }),
+        }
+    }
+
     /// Run the risk gate over `scratch`, record what passed, and clear the
     /// buffer.
     fn settle(&mut self, ctx: &RiskContext, out: &mut Vec<Approved>) {
@@ -260,6 +316,30 @@ fn round_quote(quote: Option<QuoteSide>, side: Side) -> Option<(Px, Qty)> {
     let px = to_tick(quote.px, side)?;
     let qty = Qty::new(quote.qty)?;
     Some((px, qty))
+}
+
+/// Push each quote at least `min_quote_ticks` away from fair value, widening
+/// only. A bid never sits above `floor(fair) - min_quote_ticks` and an ask
+/// never below `ceil(fair) + min_quote_ticks`.
+fn widen_to_min_quote(target: &mut TargetTicks, fair: f64, min_quote_ticks: i64) {
+    if min_quote_ticks <= 0 || !fair.is_finite() {
+        return;
+    }
+    let floor_fair = fair.floor();
+    let ceil_fair = fair.ceil();
+    if let Some((px, _)) = target.bid.as_mut() {
+        // `floor_fair` is finite and in i64 range for any usable fair value.
+        let limit = (floor_fair as i64).saturating_sub(min_quote_ticks);
+        if px.0 > limit {
+            px.0 = limit;
+        }
+    }
+    if let Some((px, _)) = target.ask.as_mut() {
+        let limit = (ceil_fair as i64).saturating_add(min_quote_ticks);
+        if px.0 < limit {
+            px.0 = limit;
+        }
+    }
 }
 
 /// Stable discriminant for the fingerprint, including the terminal kind.
@@ -522,6 +602,75 @@ mod tests {
         let mut unchanged = Vec::new();
         agent.on_event(&book_event(1_000), &mut unchanged);
         assert!(unchanged.is_empty());
+    }
+
+    #[test]
+    fn min_quote_ticks_widens_both_quotes() {
+        let mut config = cfg(1);
+        config.quote.min_quote_ticks = 2;
+        let mut agent = Agent::new(config);
+        let mut out = Vec::new();
+        agent.on_event(&book_event(0), &mut out);
+
+        let found = places(&out);
+        assert_eq!(found.len(), 2);
+        let mut bid = None;
+        let mut ask = None;
+        for (side, px, _, _) in &found {
+            match side {
+                Side::Bid => bid = Some(*px),
+                Side::Ask => ask = Some(*px),
+            }
+        }
+        // Fair is FAIR, so a two-tick minimum pins the bid at FAIR - 2 and the
+        // ask at FAIR + 2 even though the policy wanted one tick either way.
+        assert_eq!(bid, Some(Px(FAIR - 2)));
+        assert_eq!(ask, Some(Px(FAIR + 2)));
+    }
+
+    #[test]
+    fn excluding_own_size_removes_it_from_the_microprice() {
+        let mut config = cfg(1);
+        config.quote.exclude_own_from_book = true;
+        let mut agent = Agent::new(config);
+
+        // First book establishes a microprice of FAIR (symmetric top of book).
+        agent.on_event(&book_event(0), &mut Vec::new());
+        let first = agent.signals().snapshot().expect("snapshot");
+        assert!((first.microprice - FAIR as f64).abs() < 1e-9);
+
+        // Our own bid is the entire displayed bid level at FAIR - 3.
+        let id = agent.oms.next_id();
+        agent.oms.on_sent(&Command::Place {
+            id,
+            side: Side::Bid,
+            px: Px(FAIR - 3),
+            qty: qty(3),
+            post_only: true,
+        });
+        let view = BookView {
+            bid: Some(Level {
+                px: Px(FAIR - 3),
+                qty: 3,
+            }),
+            ask: Some(Level {
+                px: Px(FAIR + 1),
+                qty: 5,
+            }),
+        };
+        agent.on_event(&Event::Book { at: Nanos(1), view }, &mut Vec::new());
+
+        let s = agent.signals().snapshot().expect("snapshot");
+        // Removing the whole bid level leaves no bid, so the microprice keeps
+        // its previous value instead of drifting toward the ask.
+        assert!(
+            (s.microprice - FAIR as f64).abs() < 1e-9,
+            "microprice {} should stay at {FAIR}",
+            s.microprice
+        );
+        // The raw book would have moved it well below FAIR.
+        let raw = ((FAIR - 3) as f64 * 5.0 + (FAIR + 1) as f64 * 3.0) / 8.0;
+        assert!((s.microprice - raw).abs() > 0.1);
     }
 
     #[test]

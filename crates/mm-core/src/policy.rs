@@ -3,7 +3,12 @@
 use serde::{Deserialize, Serialize};
 
 use crate::domain::{Position, QuoteSide, Quotes};
-use crate::signals::Signals;
+use crate::signals::{MAX_A, MAX_K, MIN_A, MIN_K, Signals};
+
+/// Any quote price beyond this many ticks from zero is treated as a broken
+/// estimator, not a tradeable price. The simulator starts at 10,000 ticks, so
+/// this is four orders of magnitude away from any sane quote.
+const MAX_ABS_QUOTE_TICKS: f64 = 1e9;
 
 /// A closed set of quoting policies. The learner's portfolio is plain data.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -36,13 +41,28 @@ pub struct DefensiveParams {
 /// Guéant's closed-form half-spreads.
 ///
 /// Returns `(delta_bid, delta_ask)` in ticks for inventory `q`.
+///
+/// Invalid inputs (non-positive `gamma`, a non-finite `sigma` or `q`) return
+/// `(NaN, NaN)`, which [`Policy::quote`] turns into "quote no side". `A` and
+/// `k` are clamped to the same admissible range the intensity fit uses, so a
+/// pathological fit cannot shrink `A` towards zero and inflate `omega`.
 pub fn glft_deltas(gamma: f64, sigma: f64, a: f64, k: f64, q: f64) -> (f64, f64) {
+    let a = a.clamp(MIN_A, MAX_A);
+    let k = k.clamp(MIN_K, MAX_K);
+    if !(gamma.is_finite() && gamma > 0.0) || !sigma.is_finite() || !q.is_finite() || !a.is_finite()
+    {
+        return (f64::NAN, f64::NAN);
+    }
     let c = (1.0 / gamma) * (1.0 + gamma / k).ln();
     let omega =
         ((gamma * sigma * sigma) / (2.0 * a * k) * (1.0 + gamma / k).powf(k / gamma + 1.0)).sqrt();
     let delta_bid = c + ((2.0 * q + 1.0) / 2.0) * omega;
     let delta_ask = c - ((2.0 * q - 1.0) / 2.0) * omega;
-    (delta_bid, delta_ask)
+    if delta_bid.is_finite() && delta_ask.is_finite() {
+        (delta_bid, delta_ask)
+    } else {
+        (f64::NAN, f64::NAN)
+    }
 }
 
 impl Policy {
@@ -93,9 +113,9 @@ impl Policy {
 }
 
 /// Build a quote side, dropping it when inventory is at the limit, the size is
-/// zero, or the price is not finite.
+/// zero, the price is not finite, or the price is absurd.
 fn side_or_none(blocked: bool, px: f64, qty: u32) -> Option<QuoteSide> {
-    if blocked || qty == 0 || !px.is_finite() {
+    if blocked || qty == 0 || !px.is_finite() || px.abs() > MAX_ABS_QUOTE_TICKS {
         None
     } else {
         Some(QuoteSide { px, qty })
@@ -277,6 +297,54 @@ mod tests {
         let s = signals(f64::NAN, f64::NAN, 1.0);
         let policy = Policy::Glft(glft());
         let quotes = policy.quote(&s, Position(0), 20);
+        assert!(quotes.bid.is_none());
+        assert!(quotes.ask.is_none());
+    }
+
+    #[test]
+    fn glft_rejects_invalid_parameters() {
+        for (g, sigma, a, k) in [
+            (0.0, 1.0, 1.0, 1.5),
+            (-0.1, 1.0, 1.0, 1.5),
+            (f64::NAN, 1.0, 1.0, 1.5),
+            (0.1, f64::INFINITY, 1.0, 1.5),
+            (0.1, 1.0, f64::NAN, 1.5),
+            (0.1, 1.0, 1.0, f64::NAN),
+        ] {
+            let (bid, ask) = glft_deltas(g, sigma, a, k, 0.0);
+            assert!(bid.is_nan() && ask.is_nan(), "({g},{sigma},{a},{k})");
+        }
+    }
+
+    #[test]
+    fn glft_clamps_a_and_k_to_the_admissible_range() {
+        let clamped = glft_deltas(0.1, 1.0, MIN_A, MAX_K, 1.0);
+        let wild = glft_deltas(0.1, 1.0, 0.0, 100.0, 1.0);
+        assert!(approx(clamped.0, wild.0, 1e-9));
+        assert!(approx(clamped.1, wild.1, 1e-9));
+        // Without the floor, A -> 0 would make omega diverge.
+        assert!(wild.0.is_finite() && wild.1.is_finite());
+    }
+
+    #[test]
+    fn absurd_quotes_are_dropped() {
+        // An enormous sigma against the smallest admissible A.
+        let mut s = signals(100.0, 100.0, 1e9);
+        s.a = 1e-6;
+        s.k = 0.1;
+        let quotes = Policy::Glft(glft()).quote(&s, Position(0), 20);
+        assert!(quotes.bid.is_none());
+        assert!(quotes.ask.is_none());
+
+        // A corrupted toxicity estimate must not leak through either.
+        let mut s = signals(100.0, 100.0, 1.0);
+        s.adverse_bid = 1e12;
+        s.adverse_ask = 1e12;
+        let toxic = Policy::Glft(GlftParams {
+            toxicity_weight: 1.0,
+            ..glft()
+        });
+        let quotes = toxic.quote(&s, Position(0), 20);
         assert!(quotes.bid.is_none());
         assert!(quotes.ask.is_none());
     }

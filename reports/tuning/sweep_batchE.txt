@@ -1,0 +1,42 @@
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running `target/release/examples/sweep --seeds 20 --variant 'base:' --variant 'r2e1m2_m1000:agent.quote.requote_ticks=2,agent.quote.exclude_own_from_book=true,agent.quote.min_quote_ticks=2,agent.risk.max_msgs_per_sec=1000' --variant 'r2e1m2_m1500:agent.quote.requote_ticks=2,agent.quote.exclude_own_from_book=true,agent.quote.min_quote_ticks=2,agent.risk.max_msgs_per_sec=1500'`
+
+legend: mean = per-seed PnL mean (ticks x lots); ci95 = half-width; fills = mean fills/run (buy/sell);
+spread/adverse/fees/resid = mean attribution per run (ticks); |pos| = mean end |position|; ev = mean events/run;
+bid/ask/both = %% of steps with a resting bid / ask / both (top-of-book proxy; contaminated in crowded/spoofed);
+bD/aD = mean distance of our resting quote from the true value (ticks); spr = mean quoted spread when both rest;
+robust = mean over scenarios of the scenario mean.
+
+variant base (baseline base)
+scenario                    mean ± ci95   fills  buy/sell  spread adverse  fees   resid |pos|    ev  bid%  ask% both%    bD   aD  spr   Δmean
+benign       370.1 ± 23.8 [345.9, 393.6]   150.6     76/75   377.4    -6.8     0    -0.5  0.80 35428    25    22     5  3.7  2.8  7.8    +0.0
+crowded      271.4 ± 17.2 [254.0, 288.5]   122.7     62/61   270.8     2.3     0    -1.7  0.40 219896    32    23     8  3.5  2.0  5.6    +0.0
+manipulated  700.9 ± 33.0 [665.9, 732.0]   328.5   165/164   700.6     0.7     0    -0.4  0.90 39318    15    15     2  3.0  1.5  7.6    +0.0
+mixed        354.1 ± 23.0 [330.8, 376.8]   153.2     77/76   366.5    -3.4     0    -9.0  0.65 35497    26    21     5  3.8  2.9  7.9    +0.0
+spoofed      321.6 ± 16.6 [304.6, 337.9]   146.6     73/73   329.2    -4.4     0    -3.1  0.30 35165    27    23     5  3.6  2.9  7.8    +0.0
+switching    370.5 ± 20.9 [348.6, 390.4]   149.6     75/74   372.9    -2.9     0     0.5  0.65 35719    25    22     5  3.8  2.8  7.8    +0.0
+toxic        244.4 ± 18.4 [224.8, 261.6]   143.9     72/72   309.5    -8.3     0   -56.8  0.65 34812    26    23     5  3.8  3.0  7.9    +0.0
+ROBUST                            376.1                                                             worst 244.4                                   
+
+variant r2e1m2_m1000 (delta vs base)
+scenario                    mean ± ci95   fills  buy/sell  spread adverse  fees   resid |pos|    ev  bid%  ask% both%    bD   aD  spr   Δmean
+benign       884.5 ± 110.6 [774.6, 995.8]   457.4   229/228   889.6    -9.0     0     3.8  4.85  6717    50    48    31  2.8  2.8  5.7  +514.5
+crowded      213.1 ± 36.8 [177.8, 251.4]   146.1     73/73   227.9    -3.5     0   -11.4  1.40 56848    83    83    72  2.7  2.6  5.5   -58.3
+manipulated  4075.7 ± 228.0 [3833.8, 4289.8]  1680.0   842/838  4172.9    -0.0     0   -97.2 11.00 14759    43    50    15  2.7  2.5  5.5 +3374.8
+mixed        812.9 ± 112.5 [696.2, 921.1]   436.4   218/218   806.4   -21.3     0    27.8  2.55  6783    43    50    27  2.9  2.9  6.0  +458.8
+spoofed      744.7 ± 91.7 [654.4, 837.7]   420.4   211/210   758.2   -24.6     0    11.1  4.05  7024    45    49    26  2.7  2.8  6.0  +423.1
+switching    919.0 ± 106.6 [806.1, 1019.3]   500.4   248/252   937.5   -16.1     0    -2.4  7.45  6853    53    52    32  2.9  2.8  5.7  +548.5
+toxic        247.8 ± 107.5 [144.7, 359.6]   386.1   193/193   650.7   -83.1     0  -319.8  3.85  6862    42    37    16  3.2  3.1  6.4    +3.4
+ROBUST                           1128.2                                                             worst 213.1                                   
+
+variant r2e1m2_m1500 (delta vs base)
+scenario                    mean ± ci95   fills  buy/sell  spread adverse  fees   resid |pos|    ev  bid%  ask% both%    bD   aD  spr   Δmean
+benign       884.5 ± 110.6 [774.6, 995.8]   457.4   229/228   889.6    -9.0     0     3.8  4.85  6717    50    48    31  2.8  2.8  5.7  +514.5
+crowded      266.1 ± 25.0 [242.6, 292.6]   178.8     89/89   296.2    -7.1     0   -23.0  0.55 64663    83    86    75  2.7  2.6  5.5    -5.3
+manipulated  4102.2 ± 217.2 [3875.2, 4309.6]  1681.3   842/839  4185.8     0.7     0   -84.3 11.00 14769    43    50    15  2.7  2.5  5.5 +3401.3
+mixed        812.9 ± 112.5 [696.2, 921.1]   436.4   218/218   806.4   -21.3     0    27.8  2.55  6783    43    50    27  2.9  2.9  6.0  +458.8
+spoofed      744.7 ± 91.7 [654.4, 837.7]   420.4   211/210   758.2   -24.6     0    11.1  4.05  7024    45    49    26  2.7  2.8  6.0  +423.1
+switching    919.0 ± 106.6 [806.1, 1019.3]   500.4   248/252   937.5   -16.1     0    -2.4  7.45  6853    53    52    32  2.9  2.8  5.7  +548.5
+toxic        247.8 ± 107.5 [144.7, 359.6]   386.1   193/193   650.7   -83.1     0  -319.8  3.85  6862    42    37    16  3.2  3.1  6.4    +3.4
+ROBUST                           1139.6                                                             worst 247.8                                   
+

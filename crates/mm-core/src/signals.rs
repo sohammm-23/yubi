@@ -17,6 +17,15 @@ const MARKOUT_CAP: usize = 256;
 /// Below this variance the flow-impact regression is treated as degenerate.
 const VAR_EPS: f64 = 1e-12;
 
+/// Admissible fill-intensity parameters. `A` enters Guéant's `omega` as
+/// `1 / sqrt(A)`, so a tiny fitted `A` would otherwise blow the quote distance
+/// up by orders of magnitude. These bounds are shared with
+/// [`crate::policy::glft_deltas`], which clamps its arguments the same way.
+pub(crate) const MIN_A: f64 = 1e-6;
+pub(crate) const MAX_A: f64 = 1e6;
+pub(crate) const MIN_K: f64 = 0.1;
+pub(crate) const MAX_K: f64 = 10.0;
+
 /// The snapshot the policies see at each decision.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Signals {
@@ -68,6 +77,14 @@ pub struct SignalState {
     a_impact: f64,
     /// EWMA weight for the markout estimator.
     a_markout: f64,
+    /// Upper clamp on `sigma`, in ticks per event, and its square.
+    max_sigma: f64,
+    max_sigma2: f64,
+    /// Fair-value clamp half-width in ticks, and the last raw top-of-book mid.
+    fair_clamp_ticks: f64,
+    raw_mid: Option<f64>,
+    /// Weight of the +20 markout in the toxicity EWMA (0 = the +5 estimator).
+    tox_long_weight: f64,
     last_bid: Option<Px>,
     last_ask: Option<Px>,
     have_book: bool,
@@ -104,12 +121,24 @@ impl SignalState {
     /// All buffers are allocated here and reused afterwards.
     pub fn new(cfg: &SignalConfig) -> Self {
         let horizon = cfg.impact_horizon_events as usize;
+        // A missing, non-finite, or inverted cap falls back to a finite value
+        // whose square is still representable, so `sigma2` can never overflow.
+        let max_sigma = if cfg.max_sigma.is_finite() && cfg.max_sigma > 0.0 {
+            cfg.max_sigma.max(cfg.min_sigma)
+        } else {
+            1e150
+        };
         Self {
             cfg: cfg.clone(),
             a_vol: alpha_from_halflife(cfg.vol_halflife_events),
             d_flow: decay_from_halflife(cfg.flow_halflife_events),
             a_impact: alpha_from_halflife(cfg.impact_halflife_events),
             a_markout: alpha_from_halflife(cfg.markout_halflife_events),
+            max_sigma,
+            max_sigma2: max_sigma * max_sigma,
+            fair_clamp_ticks: cfg.fair_clamp_ticks,
+            raw_mid: None,
+            tox_long_weight: cfg.toxicity_long_weight.clamp(0.0, 1.0),
             last_bid: None,
             last_ask: None,
             have_book: false,
@@ -148,12 +177,15 @@ impl SignalState {
         if let Some(level) = view.ask {
             self.last_ask = Some(level.px);
         }
+        if let (Some(bid), Some(ask)) = (view.bid, view.ask) {
+            self.raw_mid = Some((bid.px.0 as f64 + ask.px.0 as f64) * 0.5);
+        }
 
         self.update_microprice_and_vol(view);
         self.update_flow_impact();
 
         // Fair value combines the microprice with the flow signal.
-        self.fair = self.microprice + self.flow_impact * self.flow;
+        self.fair = self.clamp_fair(self.microprice + self.flow_impact * self.flow);
 
         // Quoting time contributes to the fill-intensity buckets.
         if let Some(delta) = self.quoting_bid_delta
@@ -180,8 +212,24 @@ impl SignalState {
             };
         self.flow = self.flow * self.d_flow + signed;
         // Keep the fair value consistent when a trade arrives between books.
-        self.fair = self.microprice + self.flow_impact * self.flow;
+        self.fair = self.clamp_fair(self.microprice + self.flow_impact * self.flow);
         // Trades do not advance `event_index`; only `on_book` does.
+    }
+
+    /// Bound the fair value to `raw_mid ± fair_clamp_ticks`.
+    ///
+    /// The raw mid is the midpoint of the last observed top of book, so the
+    /// clamp is relative to the market rather than to an absolute level. A
+    /// non-positive or non-finite width disables the clamp.
+    fn clamp_fair(&self, fair: f64) -> f64 {
+        let width = self.fair_clamp_ticks;
+        if !width.is_finite() || width <= 0.0 {
+            return fair;
+        }
+        match self.raw_mid {
+            Some(mid) => fair.clamp(mid - width, mid + width),
+            None => fair,
+        }
     }
 
     /// Record one of our own fills.
@@ -254,7 +302,11 @@ impl SignalState {
         if !self.have_book {
             self.microprice = microprice;
             self.sigma2 = self.cfg.min_sigma * self.cfg.min_sigma;
-            self.sigma = self.sigma2.sqrt().max(self.cfg.min_sigma);
+            self.sigma = self
+                .sigma2
+                .sqrt()
+                .max(self.cfg.min_sigma)
+                .min(self.max_sigma);
             self.have_book = true;
             return;
         }
@@ -266,8 +318,18 @@ impl SignalState {
                 .event_index
                 .saturating_add(self.cfg.jump_cooldown_events);
         }
-        self.sigma2 = (1.0 - self.a_vol) * self.sigma2 + self.a_vol * r * r;
-        self.sigma = self.sigma2.sqrt().max(self.cfg.min_sigma);
+        // Cap the variance *and* sigma. Without this cap, quoting near the
+        // book creates a positive feedback loop: our quote (distance ~ sigma)
+        // becomes the top of book, the microprice jumps to it, the jump feeds
+        // sigma, sigma widens the quote further. The loop's gain is
+        // `spread_mult * omega / sigma`, so with the default GLFT parameters
+        // any `spread_mult` above ~2.35 is supercritical.
+        self.sigma2 = ((1.0 - self.a_vol) * self.sigma2 + self.a_vol * r * r).min(self.max_sigma2);
+        self.sigma = self
+            .sigma2
+            .sqrt()
+            .max(self.cfg.min_sigma)
+            .min(self.max_sigma);
         self.microprice = microprice;
     }
 
@@ -321,18 +383,26 @@ impl SignalState {
             if pending.h5.is_none() && elapsed >= 5 {
                 let adv = adverse(pending.side, pending.px, self.fair);
                 pending.h5 = Some(adv);
-                let a = self.a_markout;
-                match pending.side {
-                    Side::Bid => {
-                        self.adverse_bid = (1.0 - a) * self.adverse_bid + a * adv;
-                    }
-                    Side::Ask => {
-                        self.adverse_ask = (1.0 - a) * self.adverse_ask + a * adv;
-                    }
+                // With `tox_long_weight == 0` the toxicity input is exactly the
+                // +5 markout, updated here: the original estimator, bit for bit.
+                if self.tox_long_weight == 0.0 {
+                    self.update_adverse(pending.side, adv);
                 }
             }
             if pending.h20.is_none() && elapsed >= 20 {
-                pending.h20 = Some(adverse(pending.side, pending.px, self.fair));
+                let adv = adverse(pending.side, pending.px, self.fair);
+                pending.h20 = Some(adv);
+                let w = self.tox_long_weight;
+                if w > 0.0 {
+                    // The informed horizon: blend the +5 and +20 markouts, so
+                    // the toxicity widening reflects the loss the fill goes on
+                    // to suffer, not only its first few events. Both components
+                    // are already `max(0, ·)` via `adverse`, so a favourable
+                    // move cannot shrink the widening below zero.
+                    let h5 = pending.h5.unwrap_or(0.0);
+                    let mixed = (1.0 - w) * h5 + w * adv;
+                    self.update_adverse(pending.side, mixed);
+                }
             }
 
             if let Some(slot) = self.pending_markouts.get_mut(i) {
@@ -357,6 +427,19 @@ impl SignalState {
                 h5: p.h5.unwrap_or(0.0),
                 h20: p.h20.unwrap_or(0.0),
             });
+        }
+    }
+
+    /// Feed one markout observation into the per-side toxicity EWMA.
+    fn update_adverse(&mut self, side: Side, adverse_ticks: f64) {
+        let a = self.a_markout;
+        match side {
+            Side::Bid => {
+                self.adverse_bid = (1.0 - a) * self.adverse_bid + a * adverse_ticks;
+            }
+            Side::Ask => {
+                self.adverse_ask = (1.0 - a) * self.adverse_ask + a * adverse_ticks;
+            }
         }
     }
 
@@ -471,9 +554,13 @@ fn fit_intensity(
     }
     let slope = (sw * sxy - sx * sy) / denom;
     let intercept = (sy - slope * sx) / sw;
-    let k = (-slope).clamp(0.1, 10.0);
-    let a = intercept.exp().max(1e-6);
-    if a.is_finite() { Some((a, k)) } else { None }
+    let k = (-slope).clamp(MIN_K, MAX_K);
+    let a = intercept.exp();
+    if a.is_finite() && k.is_finite() {
+        Some((a.clamp(MIN_A, MAX_A), k))
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -744,5 +831,160 @@ mod tests {
         let time = [1_000.0, 0.0, 0.0, 0.0, 0.0, 0.0];
         let fills = [100.0, 0.0, 0.0, 0.0, 0.0, 0.0];
         assert!(fit_intensity(&fills, &time, 20).is_none());
+    }
+
+    #[test]
+    fn intensity_fit_clamps_a_into_the_admissible_range() {
+        // A huge intercept must not produce an enormous A: omega scales as
+        // 1/sqrt(A), and a tiny A is what widens the quotes without bound.
+        let time = [1_000.0; INTENSITY_BUCKETS];
+        let fills = [1e30; INTENSITY_BUCKETS];
+        let (a, _k) = match fit_intensity(&fills, &time, 20) {
+            Some(v) => v,
+            None => panic!("fit returned None"),
+        };
+        assert!(approx(a, MAX_A, 1e-6), "A {a} not clamped to {MAX_A}");
+    }
+
+    #[test]
+    fn sigma_is_clamped() {
+        let mut c = cfg();
+        c.max_sigma = 2.0;
+        c.jump_sigmas = 1e9;
+        let mut st = SignalState::new(&c);
+        for i in 0..500 {
+            let mid = if i % 2 == 0 { 100 } else { 140 };
+            st.on_book(&mid_book(mid));
+        }
+        // Alternating 40-tick jumps give a raw sigma of 40; the cap wins.
+        assert!(approx(snapshot(&st).sigma, 2.0, 1e-12));
+    }
+
+    #[test]
+    fn fair_is_clamped_to_the_observed_mid() {
+        let mut c = cfg();
+        c.fair_clamp_ticks = 5.0;
+        let mut st = SignalState::new(&c);
+        st.on_book(&mid_book(1_000));
+        // Force a large flow-impact product, then let a trade recompute fair.
+        st.flow_impact = 2.0;
+        st.flow = 10_000.0;
+        st.on_trade(&trade(Side::Bid, 1));
+        assert!(approx(snapshot(&st).fair, 1_005.0, 1e-9));
+
+        st.flow = -10_000.0;
+        st.on_trade(&trade(Side::Ask, 1));
+        assert!(approx(snapshot(&st).fair, 995.0, 1e-9));
+    }
+
+    /// Regression for the divergence that overflowed i64 PnL with a single
+    /// GLFT expert at `spread_mult = 3.0`.
+    ///
+    /// The book pattern: a fixed background bid, and on every tenth event the
+    /// background ask (our resting quote was cancelled), otherwise our own ask
+    /// from the previous decision. Each quote's distance is exactly what
+    /// `Policy::Glft` would place at the current sigma (plus the jump-guard
+    /// widening), which is what made the loop supercritical: the quote widens
+    /// with sigma, the microprice jumps to it, and the jump feeds sigma.
+    /// Without the `max_sigma` clamp sigma grows without bound (the test drives
+    /// it above 1e5); with the clamp the same loop stays bounded.
+    #[test]
+    fn sigma_clamp_stops_the_own_quote_feedback_loop() {
+        for (cap, expect_overflow) in [(1e9, true), (4.0, false)] {
+            let mut c = cfg();
+            c.max_sigma = cap;
+            c.jump_sigmas = 5.0;
+            c.jump_cooldown_events = 20;
+            let mut st = SignalState::new(&c);
+            st.on_book(&mid_book(10_000));
+
+            let mut ask = 10_001i64;
+            for step in 0..800 {
+                let observed_ask = if step % 10 == 0 { 10_001 } else { ask };
+                st.on_book(&book(9_999, 5, observed_ask, 5));
+                let s = snapshot(&st);
+                let (_, delta_ask) = crate::policy::glft_deltas(0.1, s.sigma, s.a, s.k, 0.0);
+                let jump = if s.jump_guard { 2.0 * s.sigma } else { 0.0 };
+                let px = s.microprice + 3.0 * (delta_ask + jump);
+                ask = px.round() as i64;
+                assert!(px.is_finite(), "quote must stay finite");
+            }
+
+            let sigma = snapshot(&st).sigma;
+            if expect_overflow {
+                assert!(sigma > 1e5, "unclamped loop must diverge, sigma = {sigma}");
+            } else {
+                assert!(sigma <= cap + 1e-12, "sigma {sigma} exceeded cap {cap}");
+                // At sigma = 4 the GLFT distance (plus the guard) is ~11 ticks,
+                // so the ask stays within ~35 ticks of the mid.
+                assert!(ask < 10_100, "quote {ask} is not bounded");
+            }
+        }
+    }
+
+    #[test]
+    fn toxicity_w_zero_reproduces_the_plus_five_markout_bit_for_bit() {
+        let c = cfg();
+        let mut st = SignalState::new(&c);
+
+        st.on_book(&mid_book(100));
+        st.on_own_fill(Side::Bid, Px(99), qty(1));
+        for _ in 0..4 {
+            st.on_book(&mid_book(98));
+        }
+        st.on_book(&mid_book(97)); // +5: adverse 2
+
+        let a = alpha_from_halflife(c.markout_halflife_events);
+        let expected = (1.0 - a) * 0.0 + a * 2.0;
+        assert_eq!(st.adverse_bid.to_bits(), expected.to_bits());
+        // The +20 observation must not touch the EWMA when w = 0.
+        for _ in 6..=20 {
+            st.on_book(&mid_book(96));
+        }
+        assert_eq!(st.adverse_bid.to_bits(), expected.to_bits());
+    }
+
+    #[test]
+    fn toxicity_long_weight_blends_the_five_and_twenty_event_markouts() {
+        let mut c = cfg();
+        c.toxicity_long_weight = 0.5;
+        let mut st = SignalState::new(&c);
+        let a = alpha_from_halflife(c.markout_halflife_events);
+
+        st.on_book(&mid_book(100));
+        st.on_own_fill(Side::Bid, Px(99), qty(1));
+        for _ in 0..4 {
+            st.on_book(&mid_book(98));
+        }
+        st.on_book(&mid_book(97)); // +5: adverse 2, no update until +20
+        assert_eq!(st.adverse_bid.to_bits(), 0.0f64.to_bits());
+
+        for _ in 6..=19 {
+            st.on_book(&mid_book(96));
+        }
+        st.on_book(&mid_book(95)); // +20: adverse 4
+        let expected = a * ((1.0 - 0.5) * 2.0 + 0.5 * 4.0);
+        assert_eq!(st.adverse_bid.to_bits(), expected.to_bits());
+
+        // The other side is untouched by a bid fill.
+        assert_eq!(st.adverse_ask.to_bits(), 0.0f64.to_bits());
+    }
+
+    #[test]
+    fn toxicity_long_weight_one_uses_the_twenty_event_markout_only() {
+        let mut c = cfg();
+        c.toxicity_long_weight = 1.0;
+        let mut st = SignalState::new(&c);
+        let a = alpha_from_halflife(c.markout_halflife_events);
+
+        st.on_book(&mid_book(100));
+        st.on_own_fill(Side::Ask, Px(101), qty(1));
+        for _ in 0..19 {
+            st.on_book(&mid_book(102));
+        }
+        // +5 adverse is 1; the +20 completion uses adverse 2 only.
+        st.on_book(&mid_book(103));
+        let expected = a * 2.0;
+        assert_eq!(st.adverse_ask.to_bits(), expected.to_bits());
     }
 }

@@ -16,8 +16,8 @@ jump_sigmas = 5.0
 jump_cooldown_events = 20
 warmup_events = 50
 min_sigma = 0.05
-max_sigma = 1000000000.0
-fair_clamp_ticks = 1000000000.0
+max_sigma = 24.0
+fair_clamp_ticks = 64.0
 toxicity_long_weight = 0.0
 
 [agent.learner]
@@ -43,15 +43,21 @@ max_order_qty = 5
 max_open_orders = 4
 price_band_sigmas = 8.0
 min_band_ticks = 25
-max_msgs_per_sec = 6000
+max_msgs_per_sec = 2000
 stale_after_ns = 200_000_000
 max_drawdown = 5000
-max_band_ticks = 1000000000
+max_band_ticks = 100
 
 [agent.quote]
-requote_ticks = 0
-min_quote_ticks = 0
-exclude_own_from_book = false
+# Keep a resting quote that is at most this many ticks behind (less aggressive
+# than) its target instead of cancelling and replacing it. A quote that the
+# target has moved past (more aggressive than intended) is always replaced.
+requote_ticks = 2
+# Quotes never sit closer than this many ticks to fair value (widening only).
+min_quote_ticks = 2
+# Remove our own resting size from the top of book the signal estimators see,
+# so the microprice is not pulled toward the side we are already quoting.
+exclude_own_from_book = true
 
 [market]
 steps = 3000

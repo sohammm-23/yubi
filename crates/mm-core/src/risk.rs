@@ -118,14 +118,29 @@ impl RiskGate {
                     if running.open_orders.saturating_add(1) > self.cfg.max_open_orders {
                         continue;
                     }
-                    // Rule 7: price band.
+                    // Rule 7: price band. The sigma-scaled band is capped by
+                    // `max_band_ticks`, so a corrupted sigma cannot open it.
                     if !ctx.fair.is_finite() || !ctx.sigma.is_finite() {
                         continue;
                     }
                     let band = (self.cfg.price_band_sigmas * ctx.sigma)
-                        .max(self.cfg.min_band_ticks as f64);
+                        .max(self.cfg.min_band_ticks as f64)
+                        .min(self.cfg.max_band_ticks.max(0) as f64);
                     let distance = (px.0 as f64 - ctx.fair).abs();
                     if distance > band {
+                        continue;
+                    }
+                    // Rule 7b: a non-positive or unrepresentable price cannot
+                    // come from a sane quote. Check the cash arithmetic too, so
+                    // a huge price cannot overflow `px * qty` downstream.
+                    if px.0 <= 0 {
+                        continue;
+                    }
+                    if px
+                        .0
+                        .checked_mul(i64::from(self.cfg.max_order_qty))
+                        .is_none()
+                    {
                         continue;
                     }
                     // Rule 8: never cross our own working quote.
@@ -482,6 +497,43 @@ mod tests {
         let mut bad_sigma = base_ctx();
         bad_sigma.sigma = f64::INFINITY;
         assert!(run(&mut gate, &bad_sigma, &[place(4, Side::Bid, 100, 1, true)]).is_empty());
+    }
+
+    #[test]
+    fn absolute_band_caps_the_sigma_scaled_band() {
+        let mut config = cfg();
+        config.price_band_sigmas = 1e6;
+        config.min_band_ticks = 1;
+        config.max_band_ticks = 7;
+        let mut gate = RiskGate::new(&config);
+        // Fair is 100, so these bids sit 7 and 8 ticks away. The sigma-scaled
+        // band is effectively infinite, so only the absolute cap applies.
+        assert_eq!(
+            run(&mut gate, &base_ctx(), &[place(1, Side::Bid, 93, 1, true)]).len(),
+            1
+        );
+        assert!(run(&mut gate, &base_ctx(), &[place(2, Side::Bid, 92, 1, true)]).is_empty());
+    }
+
+    #[test]
+    fn non_positive_and_overflowing_prices_are_dropped() {
+        let mut config = cfg();
+        config.price_band_sigmas = 1.0;
+        config.min_band_ticks = 1;
+        config.max_band_ticks = i64::MAX;
+        let mut gate = RiskGate::new(&config);
+
+        assert!(run(&mut gate, &base_ctx(), &[place(1, Side::Bid, 0, 1, true)]).is_empty());
+        assert!(run(&mut gate, &base_ctx(), &[place(2, Side::Bid, -5, 1, true)]).is_empty());
+
+        // A giant price with fair next to it passes the band and positivity
+        // checks, but `px * max_order_qty` would overflow.
+        let mut ctx = base_ctx();
+        ctx.fair = (i64::MAX / 2) as f64;
+        ctx.best_bid = Some(Px(i64::MAX / 4));
+        ctx.best_ask = Some(Px(i64::MAX));
+        let px = i64::MAX / 2;
+        assert!(run(&mut gate, &ctx, &[place(3, Side::Bid, px, 1, false)]).is_empty());
     }
 
     #[test]
