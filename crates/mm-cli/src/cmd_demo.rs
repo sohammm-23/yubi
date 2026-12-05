@@ -15,17 +15,20 @@ use crate::common::{
 };
 
 /// Held-out seeds per scenario in the demo tournament.
-const DEMO_HELDOUT_SEEDS: u64 = 20;
-/// Depth for the demo's interleaving checker (the full test uses depth 8).
-const DEMO_CHECK_DEPTH: usize = 6;
+const DEMO_HELDOUT_SEEDS: u64 = 50;
+/// Depth for the demo's interleaving checker (the same depth as the full test).
+const DEMO_CHECK_DEPTH: usize = 8;
+/// Where the demo writes its small red-team result (not the regression library).
+const DEMO_FINDING_DIR: &str = "reports/demo-finding";
 /// Demo red-team caps: budget, search seeds, held-out seeds.
-const DEMO_REDTEAM_BUDGET: u32 = 16;
-const DEMO_SEARCH_SEEDS: usize = 2;
-const DEMO_REDTEAM_HELDOUT: u64 = 5;
+const DEMO_REDTEAM_BUDGET: u32 = 40;
+const DEMO_SEARCH_SEEDS: usize = 5;
+const DEMO_REDTEAM_HELDOUT: u64 = 10;
 
 /// Run the whole showcase. Exits non-zero when any invariant or replay fails.
 pub fn run(cfg: &Config) -> Result<()> {
     let started = Instant::now();
+    let mut section = Instant::now();
 
     println!("============================================================");
     println!(" Yubi: adversarially certified market maker");
@@ -115,6 +118,10 @@ pub fn run(cfg: &Config) -> Result<()> {
          see domain.rs doctest"
     );
 
+    println!(
+        "  (invariants and tournament runs: {:.1} s)",
+        section.elapsed().as_secs_f64()
+    );
     // ---- c. Held-out tournament -----------------------------------------
     println!();
     println!(
@@ -157,6 +164,7 @@ pub fn run(cfg: &Config) -> Result<()> {
         mean_of_means(&broken_stats),
     );
 
+    section = Instant::now();
     // ---- d. Red team -----------------------------------------------------
     println!();
     println!("-- Red team (small search) --------------------------------");
@@ -167,8 +175,11 @@ pub fn run(cfg: &Config) -> Result<()> {
         (HELDOUT_START..HELDOUT_START + DEMO_REDTEAM_HELDOUT).collect();
 
     let finding = search(&redteam_cfg, "default");
-    let finding_path = write_finding(Path::new(FOUND_DIR), &finding)
-        .with_context(|| format!("writing demo finding to {FOUND_DIR}/"))?;
+    // The demo's search is deliberately small, so its result is not added to
+    // the permanent regression library in scenarios/found/ (that is
+    // `mm redteam`'s job); it is written next to the other reports instead.
+    let finding_path = write_finding(Path::new(DEMO_FINDING_DIR), &finding)
+        .with_context(|| format!("writing demo finding to {DEMO_FINDING_DIR}/"))?;
     println!("worst theta: {}", theta_json(&finding.theta)?);
     println!(
         "search mean {:.2} | held-out mean {:.2} over {} seeds | floor {}",
@@ -179,6 +190,8 @@ pub fn run(cfg: &Config) -> Result<()> {
     );
     println!("wrote {}", finding_path.display());
 
+    println!("  (red team: {:.1} s)", section.elapsed().as_secs_f64());
+    section = Instant::now();
     // ---- e. Replay -------------------------------------------------------
     println!();
     println!("-- Replay --------------------------------------------------");
@@ -202,6 +215,7 @@ pub fn run(cfg: &Config) -> Result<()> {
     }
     all_pass &= replay_pass;
 
+    println!("  (replay: {:.1} s)", section.elapsed().as_secs_f64());
     // ---- f. Summary ------------------------------------------------------
     let wall = started.elapsed().as_secs_f64();
     println!();

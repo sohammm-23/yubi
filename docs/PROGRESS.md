@@ -41,6 +41,7 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 | W6a | 6 | Frontier (avg vs worst case), per-candidate red team, M6 check, no-tape fallback numbers | worker | ✅ | 7 candidates red-teamed. **M6 PASS**: on single GLFT's worst market Hedge −731 ± 114 vs single GLFT −1,042 ± 128. No-tape fallback: avg 438 vs 1,154 with tape |
 | F | 6 | Frontier decisions | orchestrator | ✅ | `wider` confirmed on held-out bench seeds (6/7 better; crowded worse) → default. Then `toxicity_long_weight = 1` red-teamed on its own (worst −336 vs −605) → default. Final frontier: **avg +1,322, worst −468** across 9 findings (was −859 for pre-frontier `tuned_v1`). Floor set to −1000. Stopped iterating to avoid overfitting the finding set |
 | W6b | 6 | SUBMISSION.md draft (≤ 800 words, spec §15 headings) | worker | ✅ | 745 words; orchestrator marked prototype numbers as not ours. Placeholders: name, roll number, SHA, frontier, timings |
+| P | 6 | OMS performance bug: terminal orders kept in the hot map (quadratic runs, live memory leak) | orchestrator | ✅ | Found by profiling a 104 s demo. 25× faster per run; demo 104 s → 6 s **at full strength** (depth-8 checker, 50 held-out seeds, budget-40 red team); debug tests 182 s → 19 s; identical behaviour (same 419,765 checker states, same event counts) |
 | fix | 2 | Simulator cash sign bug; rate limit 200 → 1000/s | orchestrator | ✅ | found by first end-to-end run, see ai-audit |
 | W2a | 2 | Event loop (heap by deliver_at, seq) + 7 adversaries + market props | worker | ✅ | 33 tests; ~2M steps/s with zero makers (release). Attribution uses true value, horizon 5 steps |
 | W2d | 2 | Reports: bootstrap CI, Sharpe, drawdown, attribution, latency | worker | ✅ | 15 tests; identity spread + adverse − fees + residual = total holds exactly |
@@ -56,3 +57,4 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 - **Sat ~22:30** Wave 5 code fixes in. 202 tests green, debug test suite 118 s (was ~18 min).
 - **Sat 23:14** Found an unrelated background process using 7 of 8 CPU cores since 02:16; stopped. **All timings measured before 23:14 (Docker builds 133 s / 176 s, test and demo times, throughput) were taken under that load and are being remeasured.**
 - **Sun 00:30** Frontier done; shipping config = wider + 20-event toxicity. 208 tests green; all 9 findings replay above the −1000 floor.
+- **Sun 00:50** OMS retirement fix. Demo now runs the full-strength checks in ~6 s; demo's own red-team result no longer pollutes `scenarios/found/`.

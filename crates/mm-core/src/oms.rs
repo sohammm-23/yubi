@@ -95,10 +95,19 @@ pub struct OwnFill {
     pub qty: Qty,
 }
 
+/// How many terminal orders the OMS remembers for duplicate detection.
+pub const DONE_CAPACITY: usize = 4096;
+
 /// Order manager.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Oms {
+    /// Orders that are not terminal (PendingNew, Live, PendingCancel). The hot
+    /// paths (exposure, reconcile, own prices) only scan this map.
     orders: BTreeMap<OrderId, Order>,
+    /// Terminal orders, kept so duplicate and late messages are still
+    /// recognised. Capped at [`DONE_CAPACITY`] (oldest ids evicted) so a long
+    /// live session uses bounded memory and constant time per event.
+    done: BTreeMap<OrderId, Order>,
     position: i64,
     cash: i64,
     next_id: u64,
@@ -115,6 +124,7 @@ impl Oms {
     pub fn new() -> Self {
         Self {
             orders: BTreeMap::new(),
+            done: BTreeMap::new(),
             position: 0,
             cash: 0,
             next_id: 1,
@@ -133,6 +143,35 @@ impl Oms {
 
     /// Apply a venue message. Returns the fill when the event was a fill.
     pub fn on_event(&mut self, e: &Event) -> Option<OwnFill> {
+        let fill = self.apply_event(e);
+        if let Event::Ack { id, .. }
+        | Event::Fill { id, .. }
+        | Event::CancelAck { id, .. }
+        | Event::Reject { id, .. } = e
+        {
+            self.retire_if_done(*id);
+        }
+        fill
+    }
+
+    /// Move an order that reached a terminal state from `orders` to `done`.
+    fn retire_if_done(&mut self, id: OrderId) {
+        let terminal = self
+            .orders
+            .get(&id)
+            .is_some_and(|o| matches!(o.state, OrderState::Done(_)));
+        if !terminal {
+            return;
+        }
+        if let Some(order) = self.orders.remove(&id) {
+            self.done.insert(id, order);
+            while self.done.len() > DONE_CAPACITY {
+                self.done.pop_first();
+            }
+        }
+    }
+
+    fn apply_event(&mut self, e: &Event) -> Option<OwnFill> {
         match e {
             Event::Ack { id, .. } => {
                 if let Some(o) = self.orders.get_mut(id)
@@ -156,7 +195,11 @@ impl Oms {
                     .saturating_mul(i64::from(qty.get()));
                 self.cash = self.cash.saturating_sub(notional);
 
-                let state = self.orders.get(id).map(|o| o.state);
+                let state = self
+                    .orders
+                    .get(id)
+                    .or_else(|| self.done.get(id))
+                    .map(|o| o.state);
                 match state {
                     None => self
                         .violations
@@ -436,12 +479,14 @@ impl Oms {
         }
     }
 
+    /// Every tracked order: open ones first, then retained terminal ones,
+    /// each in id order. Used by tests and the checker, not the hot path.
     pub fn orders(&self) -> impl Iterator<Item = &Order> {
-        self.orders.values()
+        self.orders.values().chain(self.done.values())
     }
 
     pub fn order(&self, id: OrderId) -> Option<&Order> {
-        self.orders.get(&id)
+        self.orders.get(&id).or_else(|| self.done.get(&id))
     }
 
     /// Total remaining quantity of non-terminal own orders resting exactly at
@@ -530,6 +575,40 @@ mod tests {
 
     fn state(oms: &Oms, id: OrderId) -> OrderState {
         oms.order(id).expect("order exists").state
+    }
+
+    #[test]
+    fn terminal_orders_are_retired_and_bounded() {
+        // Regression: every order used to stay in the scanned map forever, so
+        // exposure/reconcile cost grew with run length (quadratic runs, and an
+        // unbounded leak in a live session).
+        let mut oms = Oms::new();
+        let mut last = OrderId(0);
+        for i in 0..(DONE_CAPACITY + 100) {
+            let id = place(&mut oms, Side::Bid, 100, 1);
+            oms.on_event(&ack(id));
+            if i % 2 == 0 {
+                oms.on_event(&fill(id, Side::Bid, 100, 1));
+            } else {
+                oms.on_sent(&Command::Cancel { id });
+                oms.on_event(&cancel_ack(id));
+            }
+            last = id;
+        }
+        assert_eq!(oms.orders.len(), 0, "no open orders remain in the hot map");
+        assert_eq!(oms.done.len(), DONE_CAPACITY, "terminal orders are capped");
+        // A retired order still answers lookups and duplicates stay no-ops.
+        assert_eq!(state(&oms, last), OrderState::Done(Terminal::Cancelled));
+        let before = oms.clone();
+        oms.on_event(&cancel_ack(last));
+        oms.on_event(&ack(last));
+        assert_eq!(oms, before);
+        // A late fill on a retired order is still applied and flagged.
+        oms.on_event(&fill(last, Side::Bid, 100, 1));
+        assert!(matches!(
+            oms.violations().last(),
+            Some(Violation::FillAfterTerminal { .. })
+        ));
     }
 
     #[test]
