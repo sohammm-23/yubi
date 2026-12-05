@@ -1,0 +1,11 @@
+{
+  "name": "crowded",
+  "theta": {
+    "informed_rate": 0.1,
+    "informed_horizon": 10,
+    "jump_prob": 0.005,
+    "noise_rate": 0.4,
+    "rival_makers": 3.0
+  },
+  "regime": null
+}

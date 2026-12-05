@@ -5,6 +5,7 @@
 
 pub mod adversary;
 pub mod book;
+pub mod dist;
 pub mod market;
 pub mod value;
 

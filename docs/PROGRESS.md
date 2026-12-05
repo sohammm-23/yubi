@@ -21,7 +21,15 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 
 | # | Wave | Task | Worker | Status | Notes |
 |---|---|---|---|---|---|
-| T0a | 0 | Workspace skeleton: all crates, types, signatures, config | worker | 🔄 | |
+| T0a | 0 | Workspace skeleton: all crates, types, signatures, config | worker | ✅ | Re-verified build/clippy/tests/fmt. Orchestrator trimmed `rand`/`hdrhistogram` default features (73 → 61 crates); added `side` to `Event::Fill` |
+| W1a | 1 | Order book + `book_props.rs` | worker | ✅ | 8 unit + 6 invariants × 256 cases; coverage check: 5,015 fills, 1,066 cancels, 3,538 post-only rejects |
+| W1c | 1 | Signals + GLFT/Defensive policy | worker | ✅ | 18 tests; GLFT matches orchestrator's hand values; intensity fit needs ≥2 buckets with 20 fills (deliberate relaxation, documented) |
+| W1d | 1 | Value path, RNG helpers, theta → MarketSpec, 7 scenarios | worker | ✅ | 29 tests. Orchestrator fix: default `rival_makers` 2 → 0 (was making every scenario "crowded") |
+| W1b | 1 | OMS + risk gate + `risk_props.rs` | worker | ✅ | 45 unit + 3 property tests. Orchestrator: `min_band_ticks` 5 → 25 (band was narrower than legitimate wide GLFT quotes) |
+| W2b | 2 | Interleaving checker (BFS, depth 8, ≤3 orders, real Agent) | worker | 🔄 | waits on W2c's `Agent::on_event` |
+| W2c | 2 | Agent pipeline + Hedge learner + `agent_props.rs` | worker | 🔄 | |
+| W2a | 2 | Event loop (heap by deliver_at, seq) + 7 adversaries + market props | worker | 🔄 | started early: needs only book/value/dist |
+| W2d | 2 | Reports: bootstrap CI, Sharpe, drawdown, attribution, latency | worker | 🔄 | |
 | T0b | 0 | Dockerfile, Makefile, CI, symlinks, ai-audit.md | worker | ✅ | Images pinned by index digest; actions pinned by SHA. **Cold build 133 s, over the 90 s budget**: to profile after T0a |
 
 ## Log

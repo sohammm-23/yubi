@@ -1,0 +1,8 @@
+{
+  "name": "switching",
+  "theta": {
+    "informed_rate": 0.0,
+    "noise_rate": 0.4
+  },
+  "regime": [[1000, 0.4], [2000, 0.0]]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "manipulated",
+  "theta": {
+    "informed_rate": 0.1,
+    "informed_horizon": 10,
+    "jump_prob": 0.005,
+    "noise_rate": 0.4,
+    "manipulator_rate": 0.08
+  },
+  "regime": null
+}

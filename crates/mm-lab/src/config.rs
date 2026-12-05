@@ -35,10 +35,23 @@ pub struct MarketConfig {
     pub noise: NoiseParams,
     pub informed_rate: f64,
     pub informed_horizon: u32,
+    pub informed_size: u32,
+    pub informed_min_edge_ticks: i64,
     pub spoof_rate: f64,
+    pub spoof_size: u32,
+    pub spoof_distance_ticks: i64,
+    pub spoof_cancel_after_steps: u32,
     pub manipulator_rate: f64,
+    pub manipulator_size: u32,
+    pub manipulator_push_len: u32,
+    pub manipulator_push_ticks: i64,
     pub rival_makers: u32,
+    pub rival_spread_mult: f64,
     pub arb_latency_us: u32,
+    pub arb_size: u32,
+    pub sweeper_rate: f64,
+    pub sweeper_size: u32,
+    pub sweeper_levels: u32,
 }
 
 /// Red-team search settings.

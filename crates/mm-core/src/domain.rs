@@ -119,9 +119,12 @@ pub enum Event {
         at: Nanos,
         id: OrderId,
     },
+    /// `side` is our order's side, as venues report it, so a fill for an
+    /// unknown order still moves position the right way.
     Fill {
         at: Nanos,
         id: OrderId,
+        side: Side,
         px: Px,
         qty: Qty,
     },

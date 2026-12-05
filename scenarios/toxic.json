@@ -1,0 +1,12 @@
+{
+  "name": "toxic",
+  "theta": {
+    "informed_rate": 0.4,
+    "informed_horizon": 20,
+    "jump_prob": 0.02,
+    "jump_size": 4,
+    "noise_rate": 0.3,
+    "arb_latency_us": 20
+  },
+  "regime": null
+}
