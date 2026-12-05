@@ -58,3 +58,9 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 - **Sat 23:14** Found an unrelated background process using 7 of 8 CPU cores since 02:16; stopped. **All timings measured before 23:14 (Docker builds 133 s / 176 s, test and demo times, throughput) were taken under that load and are being remeasured.**
 - **Sun 00:30** Frontier done; shipping config = wider + 20-event toxicity. 208 tests green; all 9 findings replay above the −1000 floor.
 - **Sun 00:50** OMS retirement fix. Demo now runs the full-strength checks in ~6 s; demo's own red-team result no longer pollutes `scenarios/found/`.
+- **Sun 00:50** Final numbers in README and SUBMISSION (786 words). CI green on all four jobs. Fresh clone + `make run`: PASS. Cold `make run` 147 s (100 s of it pulling the base image; 21 s build with the base image cached; demo 11 s in Docker).
+
+## Remaining before the freeze (Sun 14:00 IST)
+- Owner fills `Name` and `Roll number` in SUBMISSION.md.
+- Final commit, then `git tag submission` and record the SHA in SUBMISSION.md (a commit of its own; the tag points at the final SHA).
+- Owner sends repo URL, SHA, name, roll number and problem title to the coordinator, plus the section 14 questions (protocol, limits, `wss://`).
