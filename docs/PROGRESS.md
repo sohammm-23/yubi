@@ -33,6 +33,8 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 | W3b | 3 | `mm` CLI: sim, bench, redteam, replay, bench-agent, demo | worker | ✅ | `mm demo` all PASS in 32 s (budget 90 s); bench-agent p99 ≈ 44 µs (budget 50 µs, tight); sim byte-identical across processes |
 | W3c | 3 | Interleaving checker moved into `mm_core::checker` (for `mm demo`) | worker | ✅ | Same 1,056,281 states at depth 8 (behaviour unchanged); depth 6 = 87,501 states in ~1 s for the demo; mutation still caught via library path |
 | W4a | 4 | Diagnose low PnL + tune config on train seeds 0–999 | worker | 🔄 | started early: agent quality is the biggest risk |
+| W4b | 4 | Venue adapter: Codec, JsonCodec reference protocol, `run`, `mm live` | worker | 🔄 | protocol still unknown; this is the swap point |
+| D1 | 4 | Docker check | orchestrator | ⚠️ | image builds, `mm demo` passes in container (35 s). Build 176 s **under CPU load** → needs a clean timing + likely optimisation |
 | fix | 2 | Simulator cash sign bug; rate limit 200 → 1000/s | orchestrator | ✅ | found by first end-to-end run, see ai-audit |
 | W2a | 2 | Event loop (heap by deliver_at, seq) + 7 adversaries + market props | worker | ✅ | 33 tests; ~2M steps/s with zero makers (release). Attribution uses true value, horizon 5 steps |
 | W2d | 2 | Reports: bootstrap CI, Sharpe, drawdown, attribution, latency | worker | ✅ | 15 tests; identity spread + adverse − fees + residual = total holds exactly |

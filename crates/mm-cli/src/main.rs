@@ -9,6 +9,8 @@ use mm_lab::config::load;
 mod cmd_bench;
 mod cmd_bench_agent;
 mod cmd_demo;
+#[cfg(feature = "live")]
+mod cmd_live;
 mod cmd_redteam;
 mod cmd_replay;
 mod cmd_sim;
@@ -70,16 +72,6 @@ fn main() -> Result<()> {
         Command::Replay => cmd_replay::run(&cfg),
         Command::BenchAgent => cmd_bench_agent::run(&cfg),
         #[cfg(feature = "live")]
-        Command::Live { url } => live(&cfg, &url),
+        Command::Live { url } => cmd_live::run(&cfg, &url),
     }
-}
-
-#[cfg(feature = "live")]
-fn live(cfg: &mm_lab::config::Config, url: &str) -> Result<()> {
-    println!(
-        "mm live: url={url}, {} portfolio policies, {} market steps",
-        cfg.agent.learner.portfolio.len(),
-        cfg.market.steps
-    );
-    todo!("live venue loop")
 }
