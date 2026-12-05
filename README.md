@@ -14,7 +14,9 @@ make run
 
 That is `docker build -t yubi-mm . && docker run --rm yubi-mm demo`. It prints a banner, then one `[PASS]`/`[FAIL]` line for each invariant (interleaving checker, determinism, OMS and risk limits, cash/position conservation, compile-time `Approved`), a held-out tournament table over the seven hand-written scenarios, a small red-team search with its held-out result, a replay of every finding in `scenarios/found/`, and an overall verdict plus wall time. It exits non-zero if anything fails.
 
-Measured on the submitter's machine: <!-- MEASURED: make run wall time --> (the budgets are 90 s for the demo and under 3 minutes for build-plus-run).
+Measured on the submitter's machine (Apple M2, 8 cores, macOS 26.2, Docker 29.2.1): a fully cold `make run` took **147 s** (136 s build, of which 100 s was downloading the Rust base image, plus 11 s for the demo). With the base image already cached the `--no-cache` build takes **21 s**, so `make run` is about 32 s. The budgets are 90 s for the demo and under 3 minutes for build plus run.
+
+The demo runs the full-strength checks, not a reduced version: the depth-8 interleaving checker (419,765 states), 700 held-out tournament runs, a budget-40 red-team search, and a replay of every finding.
 
 Run it locally without Docker:
 
@@ -171,7 +173,7 @@ The default portfolio is eight GLFT variants (`spread_mult` in 0.7, 1.0, 1.6, 2.
 | Hedge shifts weight to the best expert, and back after a regime switch | Literal-value tests on synthetic reward streams | [`learner.rs`](crates/mm-core/src/learner.rs) |
 | Attribution components sum to the outcome | Hand-built fill log with literal expected components | [`report.rs`](crates/mm-lab/src/report.rs) |
 
-The interleaving checker is the load-bearing proof for claim 1. It enumerates every legal delivery order up to depth 8 with at most three orders, runs the real `Agent` on each path, and checks the invariants after every message. The full test reports **1,056,281 states at depth 8, 0 violations** (about 24 s in release). The checker was mutation-tested: three planted bugs were confirmed to produce a counterexample, then reverted. They cover exposure ignoring in-flight orders, the bid limit using `position` instead of `worst_long`, and a `TooLateToCancel` transitioning to the wrong terminal state; the mutation table is documented in the module. `mm demo` runs the same checker at depth 6 to stay inside its time budget.
+The interleaving checker is the load-bearing proof for claim 1. It enumerates every legal delivery order up to depth 8 with at most three orders, runs the real `Agent` on each path, and checks the invariants after every message. It runs the agent with the shipping quote settings (requote hysteresis, minimum quote distance, own-size exclusion) and small risk limits chosen so that any limit breach is reachable inside the search. The full test reports **419,765 states at depth 8, 0 violations** (about 3 s in release). The checker was mutation-tested: three planted bugs were confirmed to produce a counterexample, then reverted. They cover exposure ignoring in-flight orders, the bid limit using `position` instead of `worst_long`, and a `TooLateToCancel` transitioning to the wrong terminal state; the mutation table is documented in the module. `mm demo` runs the same depth-8 check.
 
 The cash-sign regression is pinned by `ledger_matches_trades_buyer_pays`: it rebuilds every participant's cash and position from the trade list and compares against the ledger, so a sign error cannot hide behind offsetting participant errors.
 
@@ -189,21 +191,37 @@ A test runs one scenario twice and once inside a 4-thread rayon pool, then asser
 
 ## Results
 
-<!-- RESULTS: filled after tuning -->
+Held-out evaluation (`mm bench --seeds 50`, seeds 10000–10049, never used for any choice), shipping config. PnL is in ticks x lots per 3,000-step run. Full report: [`reports/bench.md`](reports/bench.md).
 
 | Scenario | Mean PnL ± 95% CI | Sharpe | Worst run | Fills | Spread | Adverse | Fees | Inventory residual |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| benign |  |  |  |  |  |  |  |  |
-| mixed |  |  |  |  |  |  |  |  |
-| toxic |  |  |  |  |  |  |  |  |
-| switching |  |  |  |  |  |  |  |  |
-| spoofed |  |  |  |  |  |  |  |  |
-| manipulated |  |  |  |  |  |  |  |  |
-| crowded |  |  |  |  |  |  |  |  |
+| benign | 1016.7 ± 54.8 | 5.10 | 576 | 395 | 1028.3 | -4.6 | 0 | -7.0 |
+| mixed | 916.9 ± 66.8 | 3.86 | 345 | 370 | 942.5 | -11.5 | 0 | -14.1 |
+| toxic | 421.4 ± 62.0 | 1.86 | -135 | 308 | 710.1 | -58.1 | 0 | -230.6 |
+| switching | 943.3 ± 60.6 | 4.16 | 467 | 376 | 968.7 | -7.9 | 0 | -17.6 |
+| spoofed | 829.9 ± 62.5 | 3.70 | 312 | 353 | 869.7 | -8.2 | 0 | -31.6 |
+| manipulated | 4893.2 ± 139.2 | 9.76 | 3735 | 1554 | 4920.7 | -8.7 | 0 | -18.9 |
+| crowded | 211.5 ± 16.2 | 3.66 | 4 | 109 | 229.9 | -4.6 | 0 | -13.8 |
+
+`manipulated` is the most profitable scenario because the simulated manipulator pays the spread on every push step and then reverses through our quotes; that is a property of the simulated adversary, not evidence of skill. `toxic` is the hardest: spread capture is still positive, and the loss is long-horizon inventory drift (the residual), not short-horizon adverse selection.
+
+The worst case is measured by the red team, not assumed. The frontier ([`reports/frontier.md`](reports/frontier.md), [`reports/frontier.svg`](reports/frontier.svg)) scores every candidate config on average PnL (train seeds) and on its worst held-out mean across all 15 findings in `scenarios/found/`:
+
+| Candidate | Avg PnL (train) | Worst held-out mean |
+| --- | --- | --- |
+| **default (shipping)** | **1321.8** | **-467.9** |
+| low_position (`max_position` 10) | 1242.0 | -438.9 |
+| wider (no 20-event toxicity) | 1313.0 | -604.8 |
+| tuned_v1 (before the frontier pass) | 1174.1 | -710.9 |
+| tighter | 861.2 | -823.3 |
+| single_glft (no Hedge) | 380.4 | -847.7 |
+| broken (fixed quotes) | 614.2 | -3477.9 |
+
+Floor: -1000. On single GLFT's own worst market, Hedge scores -334.2 ± 104.7 against -654.2 ± 134.4 for single GLFT (milestone M6). With no public tape (`agent.learner.use_tape = false`) the average falls from 1321.8 to 631.9: the fallback works but learns more slowly.
 
 Inventory residual is a residual: it is everything spread and adverse selection do not explain, and the identity `spread + adverse - fees + inventory_residual == total` holds by construction.
 
-`Agent::on_event` p99 with the nine-expert portfolio: <!-- MEASURED: mm bench-agent p99 --> µs (budget 50 µs).
+`Agent::on_event` latency with the nine-expert portfolio (`mm bench-agent`, 6,271 recorded events, 3 runs): p50 0.50–0.54 µs, p99 0.83–1.46 µs, p99.9 1.2–36 µs (budget: p99 50 µs). The held-out bench simulates 1.58M steps/s across 8 threads.
 
 ## Testing
 
@@ -216,12 +234,12 @@ Counts below come from `grep -rE '^\s*#\[(tokio::)?test\]'` and `grep -rE 'propt
 
 | Crate | `#[test]` functions | `proptest!` blocks |
 | --- | --- | --- |
-| mm-core | 99 | 3 |
+| mm-core | 118 | 4 |
 | mm-sim | 35 | 1 |
 | mm-lab | 42 | 0 |
-| mm-venue | 6 | 0 |
-| mm-cli | 1 | 0 |
-| **total** | **183** | **4** |
+| mm-venue | 7 | 0 |
+| mm-cli | 7 | 0 |
+| **total** | **209** | **5** |
 
 The property blocks cover: the risk gate only drops or shrinks commands, keeps input order, always passes cancels, never breaches position exposure, and emits no places once killed; the OMS never drops a fill and exposure always brackets position; agent invariants hold under random event streams; a learner quote never crosses; and the book preserves price-time priority, conservation, and quantity bounds over 200-operation random streams. Proptest runs 128 or 256 cases per property depending on the file.
 
@@ -232,7 +250,7 @@ The property blocks cover: the risk gate only drops or shrinks commands, keeps i
 - **Attribution uses true value over a fixed horizon.** Adverse selection is measured against the hidden true value five simulator steps (5 ms) after each fill, so it is a diagnostic rather than a decomposition of realised PnL.
 - **The live adapter is incomplete.** It speaks the reference JSON protocol, not the real tournament protocol, which is still unknown. It supports no `wss://` (no TLS feature is pinned) and drives the socket on a blocking task because the workspace does not depend on `futures-util`.
 - **Fills carry no execution id.** A re-sent fill is indistinguishable from a new fill, so the checker does not generate duplicate fills, and the OMS cannot detect a duplicated fill.
-- **Deliberate small-PnL-for-worst-case trade.** <!-- TODO(orchestrator): state only what the frontier table actually measured, or remove -->
+- **Average versus worst case.** The shipping config is the best average among candidates above the floor, and here it is also near the best worst case. The trade-off is still visible: `low_position` gives up 80 of average for a 29 better worst case, and the shipping config earns less than `tuned_v1` in `crowded` (wider quotes lose fills to rival makers).
 - **Checker scope.** The exhaustive search is bounded at depth 8 with three orders, not unbounded.
 
 ### Where the code differs from `docs/SPEC.md`
@@ -240,7 +258,8 @@ The property blocks cover: the risk gate only drops or shrinks commands, keeps i
 The code is the source of truth; these are the intentional deviations:
 
 - The checker moved from the test into [`crates/mm-core/src/checker.rs`](crates/mm-core/src/checker.rs) so `mm demo` can run it. [`crates/mm-core/tests/interleavings.rs`](crates/mm-core/tests/interleavings.rs) now drives the library and keeps the named races as regressions.
-- `mm demo` checks at depth 6 (87,501 states); the full test checks at depth 8 (1,056,281 states).
+- `mm demo` writes its own small red-team result to `reports/demo-finding/` instead of the regression library; `mm redteam` and `mm frontier --search` are what grow `scenarios/found/`.
+- Terminal orders move from the OMS's scanned map into a capped (4,096) map, so per-event cost and memory stay bounded in long or live sessions.
 - The intensity fit accepts defaults until at least two distance buckets have 20 fills, rather than requiring every bucket to reach 20.
 - Defaults were retuned after end-to-end runs: `min_band_ticks = 25` (a 5-tick band was narrower than legitimate wide GLFT quotes) and `max_msgs_per_sec = 1000` (200 starved the agent of fills). `market.rival_makers` defaults to 0; only `crowded` adds rivals.
 - `Event::Fill` carries a `side`, which the original spec omitted; without it an unknown fill cannot move position in the right direction.
