@@ -10,12 +10,15 @@ flow_impact_max = 2.0
 intensity_refit_events = 500
 intensity_min_fills = 20
 default_a = 1.0
-default_k = 1.5
+default_k = 0.8
 markout_halflife_events = 100.0
 jump_sigmas = 5.0
 jump_cooldown_events = 20
 warmup_events = 50
 min_sigma = 0.05
+max_sigma = 1000000000.0
+fair_clamp_ticks = 1000000000.0
+toxicity_long_weight = 0.0
 
 [agent.learner]
 eta = 0.1
@@ -23,14 +26,14 @@ forget = 0.99
 scale_halflife = 500.0
 use_tape = true
 portfolio = [
-    { kind = "glft", gamma = 0.1, spread_mult = 0.7, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
-    { kind = "glft", gamma = 0.1, spread_mult = 0.7, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
-    { kind = "glft", gamma = 0.1, spread_mult = 1.0, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
-    { kind = "glft", gamma = 0.1, spread_mult = 1.0, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
-    { kind = "glft", gamma = 0.1, spread_mult = 1.6, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
-    { kind = "glft", gamma = 0.1, spread_mult = 1.6, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
-    { kind = "glft", gamma = 0.1, spread_mult = 2.5, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
-    { kind = "glft", gamma = 0.1, spread_mult = 2.5, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
+    { kind = "glft", gamma = 0.1, spread_mult = 1.6, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 1.6, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 2.0, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 2.0, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 2.5, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 2.5, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 3.2, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 3.2, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
     { kind = "defensive", half_spread_sigmas = 1.5, size = 1 },
 ]
 
@@ -40,9 +43,15 @@ max_order_qty = 5
 max_open_orders = 4
 price_band_sigmas = 8.0
 min_band_ticks = 25
-max_msgs_per_sec = 1000
+max_msgs_per_sec = 6000
 stale_after_ns = 200_000_000
 max_drawdown = 5000
+max_band_ticks = 1000000000
+
+[agent.quote]
+requote_ticks = 0
+min_quote_ticks = 0
+exclude_own_from_book = false
 
 [market]
 steps = 3000

@@ -14,6 +14,7 @@ use mm_core::policy::{DefensiveParams, Policy};
 /// test book (999 / 1001).
 pub fn config() -> AgentConfig {
     AgentConfig {
+        quote: mm_core::config::QuoteConfig::NEUTRAL,
         signals: SignalConfig {
             depth_cap: 10,
             vol_halflife_events: 100.0,
@@ -30,6 +31,9 @@ pub fn config() -> AgentConfig {
             jump_cooldown_events: 20,
             warmup_events: 0,
             min_sigma: 2.0,
+            max_sigma: 1e9,
+            fair_clamp_ticks: 1e9,
+            toxicity_long_weight: 0.0,
         },
         learner: LearnerConfig {
             eta: 0.1,
@@ -50,6 +54,7 @@ pub fn config() -> AgentConfig {
             max_msgs_per_sec: 1000,
             stale_after_ns: 1_000_000,
             max_drawdown: 5000,
+            max_band_ticks: i64::MAX / 4,
         },
     }
 }

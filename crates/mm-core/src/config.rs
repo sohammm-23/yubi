@@ -12,6 +12,32 @@ pub struct AgentConfig {
     pub signals: SignalConfig,
     pub learner: LearnerConfig,
     pub risk: RiskConfig,
+    pub quote: QuoteConfig,
+}
+
+/// How targets become resting orders. [`QuoteConfig::NEUTRAL`] reproduces the
+/// original behaviour (requote on any change, no minimum distance, own orders
+/// included in the book the signals see).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuoteConfig {
+    /// Keep a resting order whose price is within this many ticks of the new
+    /// target instead of cancelling and replacing it (0 = requote on any change).
+    pub requote_ticks: i64,
+    /// A quote is never placed closer than this many ticks to fair value.
+    pub min_quote_ticks: i64,
+    /// Remove our own resting size from the book before the signals see it,
+    /// so the microprice is not pulled toward our own quotes.
+    pub exclude_own_from_book: bool,
+}
+
+impl QuoteConfig {
+    /// The original behaviour, used by tests that predate these knobs.
+    pub const NEUTRAL: QuoteConfig = QuoteConfig {
+        requote_ticks: 0,
+        min_quote_ticks: 0,
+        exclude_own_from_book: false,
+    };
 }
 
 /// Signal estimator knobs.
@@ -34,6 +60,15 @@ pub struct SignalConfig {
     pub jump_cooldown_events: u32,
     pub warmup_events: u32,
     pub min_sigma: f64,
+    /// Upper clamp on sigma, in ticks per event, so a corrupted estimate
+    /// cannot blow up quote distances (neutral: a huge value).
+    pub max_sigma: f64,
+    /// Fair value is clamped to within this many ticks of the observed mid
+    /// (neutral: a huge value).
+    pub fair_clamp_ticks: f64,
+    /// Weight of the +20-event markout in the per-side toxicity EWMA; the
+    /// +5-event markout gets `1 - toxicity_long_weight` (neutral: 0.0).
+    pub toxicity_long_weight: f64,
 }
 
 /// Learner knobs and the policy portfolio.
@@ -60,4 +95,8 @@ pub struct RiskConfig {
     pub max_msgs_per_sec: u32,
     pub stale_after_ns: u64,
     pub max_drawdown: i64,
+    /// Absolute cap on |px - fair| in ticks, applied on top of the
+    /// sigma-scaled band, so a corrupted sigma cannot open the band
+    /// (neutral: a huge value).
+    pub max_band_ticks: i64,
 }

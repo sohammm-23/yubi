@@ -272,6 +272,7 @@ mod tests {
             max_msgs_per_sec: 100,
             stale_after_ns: 1_000,
             max_drawdown: 50,
+            max_band_ticks: i64::MAX / 4,
         }
     }
 

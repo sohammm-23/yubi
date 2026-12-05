@@ -16,6 +16,7 @@ const MAX_POSITION: i64 = 10;
 
 fn config() -> AgentConfig {
     AgentConfig {
+        quote: mm_core::config::QuoteConfig::NEUTRAL,
         signals: SignalConfig {
             depth_cap: 10,
             vol_halflife_events: 50.0,
@@ -32,6 +33,9 @@ fn config() -> AgentConfig {
             jump_cooldown_events: 20,
             warmup_events: 3,
             min_sigma: 0.05,
+            max_sigma: 1e9,
+            fair_clamp_ticks: 1e9,
+            toxicity_long_weight: 0.0,
         },
         learner: LearnerConfig {
             eta: 0.1,
@@ -70,6 +74,7 @@ fn config() -> AgentConfig {
             max_msgs_per_sec: 1_000,
             stale_after_ns: 1_000_000,
             max_drawdown: 1_000_000,
+            max_band_ticks: i64::MAX / 4,
         },
     }
 }

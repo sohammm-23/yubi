@@ -197,6 +197,7 @@ fn risk_config() -> RiskConfig {
         max_msgs_per_sec: 1000,
         stale_after_ns: 1_000_000,
         max_drawdown: 5000,
+        max_band_ticks: i64::MAX / 4,
     }
 }
 

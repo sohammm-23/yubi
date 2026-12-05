@@ -285,6 +285,7 @@ mod tests {
 
     fn cfg(warmup_events: u32) -> AgentConfig {
         AgentConfig {
+            quote: crate::config::QuoteConfig::NEUTRAL,
             signals: SignalConfig {
                 depth_cap: 10,
                 vol_halflife_events: 10.0,
@@ -301,6 +302,9 @@ mod tests {
                 jump_cooldown_events: 20,
                 warmup_events,
                 min_sigma: 0.05,
+                max_sigma: 1e9,
+                fair_clamp_ticks: 1e9,
+                toxicity_long_weight: 0.0,
             },
             learner: LearnerConfig {
                 eta: 0.1,
@@ -321,6 +325,7 @@ mod tests {
                 max_msgs_per_sec: 200,
                 stale_after_ns: 200_000_000,
                 max_drawdown: 5_000,
+                max_band_ticks: i64::MAX / 4,
             },
         }
     }

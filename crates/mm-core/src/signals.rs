@@ -498,6 +498,9 @@ mod tests {
             jump_cooldown_events: 20,
             warmup_events: 0,
             min_sigma: 0.05,
+            max_sigma: 1e9,
+            fair_clamp_ticks: 1e9,
+            toxicity_long_weight: 0.0,
         }
     }
 

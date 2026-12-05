@@ -33,8 +33,9 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 | W3b | 3 | `mm` CLI: sim, bench, redteam, replay, bench-agent, demo | worker | ✅ | `mm demo` all PASS in 32 s (budget 90 s); bench-agent p99 ≈ 44 µs (budget 50 µs, tight); sim byte-identical across processes |
 | W3c | 3 | Interleaving checker moved into `mm_core::checker` (for `mm demo`) | worker | ✅ | Same 1,056,281 states at depth 8 (behaviour unchanged); depth 6 = 87,501 states in ~1 s for the demo; mutation still caught via library path |
 | W4a | 4 | Diagnose low PnL + tune config on train seeds 0–999 | worker | 🔄 | started early: agent quality is the biggest risk |
-| W4b | 4 | Venue adapter: Codec, JsonCodec reference protocol, `run`, `mm live` | worker | 🔄 | protocol still unknown; this is the swap point |
+| W4b | 4 | Venue adapter: Codec, JsonCodec reference protocol, `run`, `mm live` | worker | ✅ | 7 tests incl. loopback socket; default build has 0 tokio. Limits: no `wss://` (no TLS feature pinned), blocking socket task (no `futures-util` dep). Real protocol still unknown |
 | D1 | 4 | Docker check | orchestrator | ⚠️ | image builds, `mm demo` passes in container (35 s). Build 176 s **under CPU load** → needs a clean timing + likely optimisation |
+| W5a | 5 | README draft (numbers left as placeholders until tuning) | worker | ✅ | 250 lines; orchestrator fixed one inaccuracy (5 steps, not 5 events) and flagged an unbuilt frontier claim |
 | fix | 2 | Simulator cash sign bug; rate limit 200 → 1000/s | orchestrator | ✅ | found by first end-to-end run, see ai-audit |
 | W2a | 2 | Event loop (heap by deliver_at, seq) + 7 adversaries + market props | worker | ✅ | 33 tests; ~2M steps/s with zero makers (release). Attribution uses true value, horizon 5 steps |
 | W2d | 2 | Reports: bootstrap CI, Sharpe, drawdown, attribution, latency | worker | ✅ | 15 tests; identity spread + adverse − fees + residual = total holds exactly |
@@ -45,4 +46,5 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 - **Sat 17:53** Plan approved. Rust 1.98.0 installed. 13/13 pinned crate versions exist on crates.io (`toml` is published as `1.2.3+spec-1.1.0`; `=1.2.3` still matches). No `skeleton/` was provided, so T0a writes it from the spec. Docker Desktop started.
 - **Sat 18:05** Wave 0 started (T0a, T0b in parallel).
 - **Sat ~20:45** Wave 1 accepted and pushed. Disk was 99% full (Docker crashed); pruned Docker with owner's approval (12 GB free).
-- **Sat ~21:40** Wave 2 accepted. First end-to-end runs exposed a simulator cash sign bug and a starving rate limit (both fixed). Agent quality is weak so far (benign ≈ +15, toxic ≈ −340 per run with fills unblocked): tuning is Wave 4's job.
+- **Sat 20:08** (actual time; the earlier "~20:45/~21:40" entries were estimates and ran ahead of the clock) M0–M5 and M8 done, ~7 h ahead of plan. Spare time goes to agent quality (tuning) and the Docker build time.
+- **Sat (earlier)** Wave 2 accepted. First end-to-end runs exposed a simulator cash sign bug and a starving rate limit (both fixed). Agent quality is weak so far (benign ≈ +15, toxic ≈ −340 per run with fills unblocked): tuning is Wave 4's job.

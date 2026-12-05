@@ -16,6 +16,7 @@ fn prop_cfg() -> RiskConfig {
         max_msgs_per_sec: 6,
         stale_after_ns: 1_000_000,
         max_drawdown: 100,
+        max_band_ticks: i64::MAX / 4,
     }
 }
 
