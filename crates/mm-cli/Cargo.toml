@@ -1,0 +1,25 @@
+[package]
+name = "mm-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "mm"
+path = "src/main.rs"
+
+[dependencies]
+mm-core.workspace = true
+mm-sim.workspace = true
+mm-lab.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+mm-venue = { workspace = true, optional = true }
+
+[features]
+default = []
+live = ["dep:mm-venue"]
+
+[lints]
+workspace = true

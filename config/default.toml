@@ -1,0 +1,82 @@
+# The only configuration file. Every field is required; unknown fields error.
+
+[agent.signals]
+depth_cap = 10
+vol_halflife_events = 100.0
+flow_halflife_events = 50.0
+impact_horizon_events = 5
+impact_halflife_events = 500.0
+flow_impact_max = 2.0
+intensity_refit_events = 500
+intensity_min_fills = 20
+default_a = 1.0
+default_k = 1.5
+markout_halflife_events = 100.0
+jump_sigmas = 5.0
+jump_cooldown_events = 20
+warmup_events = 50
+min_sigma = 0.05
+
+[agent.learner]
+eta = 0.1
+forget = 0.99
+scale_halflife = 500.0
+use_tape = true
+portfolio = [
+    { kind = "glft", gamma = 0.1, spread_mult = 0.7, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
+    { kind = "glft", gamma = 0.1, spread_mult = 0.7, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
+    { kind = "glft", gamma = 0.1, spread_mult = 1.0, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
+    { kind = "glft", gamma = 0.1, spread_mult = 1.0, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
+    { kind = "glft", gamma = 0.1, spread_mult = 1.6, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
+    { kind = "glft", gamma = 0.1, spread_mult = 1.6, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
+    { kind = "glft", gamma = 0.1, spread_mult = 2.5, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
+    { kind = "glft", gamma = 0.1, spread_mult = 2.5, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 5 },
+    { kind = "defensive", half_spread_sigmas = 1.5, size = 1 },
+]
+
+[agent.risk]
+max_position = 20
+max_order_qty = 5
+max_open_orders = 4
+price_band_sigmas = 8.0
+min_band_ticks = 5
+max_msgs_per_sec = 200
+stale_after_ns = 200_000_000
+max_drawdown = 5000
+
+[market]
+steps = 3000
+step_ns = 1_000_000
+start_value = 10_000
+sigma = 0.5
+jump_prob = 0.002
+jump_size = 4
+maker_fee_ticks = 0
+taker_fee_ticks = 1
+our_latency_ns = 500_000
+rival_latency_ns = 1_000_000
+informed_rate = 0.02
+informed_horizon = 10
+spoof_rate = 0.0
+manipulator_rate = 0.0
+rival_makers = 2
+arb_latency_us = 50
+
+[market.background]
+levels = 3
+size = 5
+spread_ticks = 5
+lag_steps = 2
+refresh_steps = 10
+
+[market.noise]
+rate = 0.1
+size = 1
+distance_ticks = 3.0
+
+[redteam]
+rng_seed = 42
+budget = 40
+search_seeds = [1, 2, 3, 4, 5]
+heldout_seeds = [101, 102, 103, 104, 105]
+floor_ticks = -5000

@@ -1,0 +1,53 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/mm-core",
+    "crates/mm-sim",
+    "crates/mm-lab",
+    "crates/mm-venue",
+    "crates/mm-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.0"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+toml = "=1.2.3"
+clap = { version = "=4.6.10", features = ["derive"] }
+rand = { version = "=0.10.4", default-features = false, features = ["std"] }
+rand_chacha = "=0.10.0"
+rayon = "=1.12.0"
+proptest = "=1.12.0"
+hdrhistogram = { version = "=7.6.0", default-features = false }
+thiserror = "=2.0.21"
+anyhow = "=1.0.105"
+tokio = { version = "=1.54.1", features = ["rt", "macros", "time", "net", "sync"] }
+tokio-tungstenite = "=0.30.0"
+
+mm-core = { path = "crates/mm-core" }
+mm-sim = { path = "crates/mm-sim" }
+mm-lab = { path = "crates/mm-lab" }
+mm-venue = { path = "crates/mm-venue" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+float_cmp = "deny"
+unwrap_used = "deny"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+codegen-units = 16
+lto = false
+debug = false
