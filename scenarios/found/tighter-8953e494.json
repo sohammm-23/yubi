@@ -1,0 +1,41 @@
+{
+  "agent": "tighter",
+  "theta": {
+    "informed_rate": 0.3421547602411811,
+    "informed_horizon": 13.743689118506287,
+    "jump_prob": 0.06,
+    "jump_size": 7.839684443023813,
+    "noise_rate": 0.1,
+    "spoof_rate": 0.2,
+    "manipulator_rate": 0.01456866655764374,
+    "rival_makers": 2.1645450532614356,
+    "arb_latency_us": 155.8286833577793
+  },
+  "search_mean": -1172.0,
+  "heldout_seeds": [
+    20001,
+    20002,
+    20003,
+    20004,
+    20005,
+    20006,
+    20007,
+    20008,
+    20009,
+    20010
+  ],
+  "heldout_pnl": [
+    -874,
+    -938,
+    -917,
+    -1012,
+    -979,
+    -743,
+    -735,
+    -914,
+    -598,
+    -891
+  ],
+  "heldout_mean": -860.1,
+  "evaluations": 40
+}

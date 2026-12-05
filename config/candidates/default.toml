@@ -1,0 +1,11 @@
+# Candidate config: the shipping default, unchanged.
+#
+# Format: a candidate file holds only `overrides`, a list of `a.b=c` strings in
+# the same syntax as `mm --set`. `mm frontier` loads config/default.toml and
+# applies each string in order; every key not mentioned here comes from
+# default.toml. Unknown keys are an error, so a typo cannot silently no-op.
+#
+# Special names: `broken` swaps in mm_lab::redteam::broken_agent_config (fixed
+# width, no toxicity/flow/jump response) and `single_glft` replaces the
+# portfolio with one GLFT-plus-toxicity entry, regardless of `overrides`.
+overrides = []

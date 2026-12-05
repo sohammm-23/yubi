@@ -1,0 +1,9 @@
+# Candidate config: `wider` without 20-event toxicity.
+#
+# `wider` (min_quote_ticks 3, spread ladder 1.6/2.6/3.2/4.0, jump widening
+# 2.5 sigma, defensive 2.1 sigma) was promoted to the default first; the
+# default then also took `toxicity_long_weight = 1`. This candidate is the
+# default with that last step undone, to show what it bought.
+overrides = [
+  'agent.signals.toxicity_long_weight=0.0',
+]

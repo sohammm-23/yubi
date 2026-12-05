@@ -1,0 +1,7 @@
+# Candidate config: toxicity measured at the +20-event markout.
+#
+# Promoted to the shipping default on 2026-12-06 after the frontier pass: on
+# top of `wider` it improved the worst case found by the red team (own search:
+# held-out -335.6 vs -604.8) at the same average PnL. Its override now equals
+# the default, so this file is kept only as a record.
+overrides = []

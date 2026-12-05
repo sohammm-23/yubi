@@ -1,0 +1,7 @@
+# Candidate config: half the inventory limit.
+#
+# `max_position=10` (default 20) halves the worst-case inventory that one bad
+# fill sequence can build. Everything else is the shipping default.
+overrides = [
+  'agent.risk.max_position=10',
+]

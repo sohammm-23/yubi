@@ -1,0 +1,7 @@
+# Candidate config: the deliberately broken fixed-quote agent.
+#
+# `broken` is special-cased in mm frontier: mm_lab::redteam::broken_agent_config
+# replaces the portfolio with a single GLFT with no toxicity, flow, or jump
+# response and a near-zero inventory skew (gamma 1e-4, spread_mult 1.0). It
+# exists to anchor the bottom of the frontier, not to be shipped.
+overrides = []

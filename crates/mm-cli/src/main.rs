@@ -9,6 +9,7 @@ use mm_lab::config::load;
 mod cmd_bench;
 mod cmd_bench_agent;
 mod cmd_demo;
+mod cmd_frontier;
 #[cfg(feature = "live")]
 mod cmd_live;
 mod cmd_redteam;
@@ -51,6 +52,18 @@ enum Command {
     Redteam,
     /// Replay every found scenario and check the floor.
     Replay,
+    /// Average-vs-worst-case frontier over config/candidates/*.toml.
+    Frontier {
+        /// Run the red-team search for every candidate before reporting.
+        #[arg(long)]
+        search: bool,
+        /// TRAIN seeds per scenario for the average (seeds 0..N).
+        #[arg(long, default_value_t = 10)]
+        train_seeds: u64,
+        /// Worst-case held-out mean a candidate must reach to be selectable.
+        #[arg(long, default_value_t = -1000.0)]
+        floor: f64,
+    },
     /// on_event latency percentiles over a recorded event stream.
     BenchAgent,
     /// Connect to the live tournament. Only with --features live.
@@ -70,6 +83,11 @@ fn main() -> Result<()> {
         Command::Bench { seeds } => cmd_bench::run(&cfg, seeds),
         Command::Redteam => cmd_redteam::run(&cfg),
         Command::Replay => cmd_replay::run(&cfg),
+        Command::Frontier {
+            search,
+            train_seeds,
+            floor,
+        } => cmd_frontier::run(&cli.config, &cli.set, search, train_seeds, floor),
         Command::BenchAgent => cmd_bench_agent::run(&cfg),
         #[cfg(feature = "live")]
         Command::Live { url } => cmd_live::run(&cfg, &url),

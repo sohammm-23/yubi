@@ -122,7 +122,7 @@ pub fn checker_agent_config() -> AgentConfig {
         // shrunk so every limit violation is reachable inside the search).
         quote: crate::config::QuoteConfig {
             requote_ticks: 2,
-            min_quote_ticks: 2,
+            min_quote_ticks: 3,
             exclude_own_from_book: true,
         },
         signals: SignalConfig {
@@ -143,7 +143,7 @@ pub fn checker_agent_config() -> AgentConfig {
             min_sigma: 0.05,
             max_sigma: 1e9,
             fair_clamp_ticks: 1e9,
-            toxicity_long_weight: 0.0,
+            toxicity_long_weight: 1.0,
         },
         learner: LearnerConfig {
             eta: 0.1,

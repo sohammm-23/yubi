@@ -1,0 +1,12 @@
+# Candidate config: tighter quotes, more fills.
+#
+# The spread_mult ladder comes down (2.0/2.5/3.2 -> 1.7/2.0/2.4), quotes may
+# sit 1 tick from fair, requotes are accepted within 1 tick (instead of 2), and
+# the defensive expert narrows from 1.5 to 1.2 sigma. The first two GLFT
+# entries keep their default spread_mult (1.6) so rival makers are identical
+# across candidates (see reports/frontier.md).
+overrides = [
+  'agent.quote.min_quote_ticks=1',
+  'agent.quote.requote_ticks=1',
+  'agent.learner.portfolio=[{kind="glft",gamma=0.1,spread_mult=1.6,flow_weight=0.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=1.6,flow_weight=1.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=1.7,flow_weight=0.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=1.7,flow_weight=1.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=2.0,flow_weight=0.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=2.0,flow_weight=1.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=2.4,flow_weight=0.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=2.4,flow_weight=1.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="defensive",half_spread_sigmas=1.2,size=1}]',
+]

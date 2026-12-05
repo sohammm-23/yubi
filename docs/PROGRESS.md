@@ -38,6 +38,9 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 | W4b | 4 | Venue adapter: Codec, JsonCodec reference protocol, `run`, `mm live` | worker | ✅ | 7 tests incl. loopback socket; default build has 0 tokio. Limits: no `wss://` (no TLS feature pinned), blocking socket task (no `futures-util` dep). Real protocol still unknown |
 | D1 | 4 | Docker check | orchestrator | ⚠️ | image builds, `mm demo` passes in container (35 s). Build 176 s **under CPU load** → needs a clean timing + likely optimisation |
 | W5a | 5 | README draft (numbers left as placeholders until tuning) | worker | ✅ | 250 lines; orchestrator fixed one inaccuracy (5 steps, not 5 events) and flagged an unbuilt frontier claim |
+| W6a | 6 | Frontier (avg vs worst case), per-candidate red team, M6 check, no-tape fallback numbers | worker | ✅ | 7 candidates red-teamed. **M6 PASS**: on single GLFT's worst market Hedge −731 ± 114 vs single GLFT −1,042 ± 128. No-tape fallback: avg 438 vs 1,154 with tape |
+| F | 6 | Frontier decisions | orchestrator | ✅ | `wider` confirmed on held-out bench seeds (6/7 better; crowded worse) → default. Then `toxicity_long_weight = 1` red-teamed on its own (worst −336 vs −605) → default. Final frontier: **avg +1,322, worst −468** across 9 findings (was −859 for pre-frontier `tuned_v1`). Floor set to −1000. Stopped iterating to avoid overfitting the finding set |
+| W6b | 6 | SUBMISSION.md draft (≤ 800 words, spec §15 headings) | worker | ✅ | 745 words; orchestrator marked prototype numbers as not ours. Placeholders: name, roll number, SHA, frontier, timings |
 | fix | 2 | Simulator cash sign bug; rate limit 200 → 1000/s | orchestrator | ✅ | found by first end-to-end run, see ai-audit |
 | W2a | 2 | Event loop (heap by deliver_at, seq) + 7 adversaries + market props | worker | ✅ | 33 tests; ~2M steps/s with zero makers (release). Attribution uses true value, horizon 5 steps |
 | W2d | 2 | Reports: bootstrap CI, Sharpe, drawdown, attribution, latency | worker | ✅ | 15 tests; identity spread + adverse − fees + residual = total holds exactly |
@@ -51,3 +54,5 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 - **Sat 20:08** (actual time; the earlier "~20:45/~21:40" entries were estimates and ran ahead of the clock) M0–M5 and M8 done, ~7 h ahead of plan. Spare time goes to agent quality (tuning) and the Docker build time.
 - **Sat (earlier)** Wave 2 accepted. First end-to-end runs exposed a simulator cash sign bug and a starving rate limit (both fixed). Agent quality is weak so far (benign ≈ +15, toxic ≈ −340 per run with fills unblocked): tuning is Wave 4's job.
 - **Sat ~22:30** Wave 5 code fixes in. 202 tests green, debug test suite 118 s (was ~18 min).
+- **Sat 23:14** Found an unrelated background process using 7 of 8 CPU cores since 02:16; stopped. **All timings measured before 23:14 (Docker builds 133 s / 176 s, test and demo times, throughput) were taken under that load and are being remeasured.**
+- **Sun 00:30** Frontier done; shipping config = wider + 20-event toxicity. 208 tests green; all 9 findings replay above the −1000 floor.

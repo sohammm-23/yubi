@@ -18,7 +18,7 @@ warmup_events = 50
 min_sigma = 0.05
 max_sigma = 24.0
 fair_clamp_ticks = 64.0
-toxicity_long_weight = 0.0
+toxicity_long_weight = 1.0
 
 [agent.learner]
 eta = 0.1
@@ -28,13 +28,13 @@ use_tape = true
 portfolio = [
     { kind = "glft", gamma = 0.1, spread_mult = 1.6, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
     { kind = "glft", gamma = 0.1, spread_mult = 1.6, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
-    { kind = "glft", gamma = 0.1, spread_mult = 2.0, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
-    { kind = "glft", gamma = 0.1, spread_mult = 2.0, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
-    { kind = "glft", gamma = 0.1, spread_mult = 2.5, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
-    { kind = "glft", gamma = 0.1, spread_mult = 2.5, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
-    { kind = "glft", gamma = 0.1, spread_mult = 3.2, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
-    { kind = "glft", gamma = 0.1, spread_mult = 3.2, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.0, size = 1 },
-    { kind = "defensive", half_spread_sigmas = 1.5, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 2.6, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.5, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 2.6, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.5, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 3.2, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.5, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 3.2, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.5, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 4.0, flow_weight = 0.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.5, size = 1 },
+    { kind = "glft", gamma = 0.1, spread_mult = 4.0, flow_weight = 1.0, toxicity_weight = 1.0, jump_widen_sigmas = 2.5, size = 1 },
+    { kind = "defensive", half_spread_sigmas = 2.1, size = 1 },
 ]
 
 [agent.risk]
@@ -54,7 +54,7 @@ max_band_ticks = 100
 # target has moved past (more aggressive than intended) is always replaced.
 requote_ticks = 2
 # Quotes never sit closer than this many ticks to fair value (widening only).
-min_quote_ticks = 2
+min_quote_ticks = 3
 # Remove our own resting size from the top of book the signal estimators see,
 # so the microprice is not pulled toward the side we are already quoting.
 exclude_own_from_book = true
@@ -106,5 +106,5 @@ distance_ticks = 3.0
 rng_seed = 42
 budget = 40
 search_seeds = [1, 2, 3, 4, 5]
-heldout_seeds = [101, 102, 103, 104, 105]
-floor_ticks = -5000
+heldout_seeds = [20001, 20002, 20003, 20004, 20005, 20006, 20007, 20008, 20009, 20010]
+floor_ticks = -1000

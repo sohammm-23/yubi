@@ -1,0 +1,6 @@
+# Candidate config: the tuned default before the frontier pass (Wave 5 values).
+# Kept so the frontier shows what the `wider` change bought.
+overrides = [
+  'agent.quote.min_quote_ticks=2',
+  'agent.learner.portfolio=[{kind="glft",gamma=0.1,spread_mult=1.6,flow_weight=0.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=1.6,flow_weight=1.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=2.0,flow_weight=0.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=2.0,flow_weight=1.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=2.5,flow_weight=0.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=2.5,flow_weight=1.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=3.2,flow_weight=0.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="glft",gamma=0.1,spread_mult=3.2,flow_weight=1.0,toxicity_weight=1.0,jump_widen_sigmas=2.0,size=1},{kind="defensive",half_spread_sigmas=1.5,size=1}]',
+]

@@ -1,0 +1,12 @@
+{
+  "candidates": {
+    "broken": 91.818630542,
+    "default": 218.00684125,
+    "low_position": 107.353569917,
+    "single_glft": 90.640867208,
+    "tighter": 112.911167542,
+    "toxicity_long": 114.503131792,
+    "wider": 155.091841792
+  },
+  "total_seconds": 890.326050043
+}

@@ -467,6 +467,7 @@ dependencies = [
  "mm-sim",
  "mm-venue",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

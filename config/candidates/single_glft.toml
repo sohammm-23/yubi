@@ -1,0 +1,9 @@
+# Candidate config: the spec's "GLFT plus toxicity" baseline (no Hedge).
+#
+# `single_glft` is special-cased in mm frontier: the portfolio is replaced by
+# one GLFT entry (gamma 0.1, spread_mult 1.6, no flow signal, toxicity weight
+# 1.0, jump widen 2.0 sigma, size 1), i.e. default.toml's first GLFT expert
+# without the learner's alternative experts. Equal to the baseline whose
+# numbers appear in docs/SPEC.md section 2. This is what we would ship if the
+# learner were cut (spec section 13).
+overrides = []
