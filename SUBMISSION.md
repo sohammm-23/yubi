@@ -42,7 +42,7 @@ loss_i = forget loss_i - r_i/scale;  w_i = exp(-eta (loss_i - min_j loss_j)) / Z
 
 ## 5. Invariants
 
-The interleaving checker runs the shipping quote logic over 419,765 states to depth 8: 0 violations. Mutation testing confirms it catches 3 planted bugs (in-flight exposure, position instead of `worst_long`, wrong `TooLateToCancel` state). Property tests: the OMS never drops a fill, the gate only shrinks or drops, the book conserves cash and position with FIFO, bid < ask. Runs are identical twice and in a 4-thread pool; the ledger is rebuilt from trades. 209 tests pass in 19 s.
+The interleaving checker runs the shipping quote logic over 419,765 states to depth 8: 0 violations. Mutation testing confirms it catches 3 planted bugs (in-flight exposure, position instead of `worst_long`, wrong `TooLateToCancel` state). Property tests: the OMS never drops a fill, the gate only shrinks or drops, the book conserves cash and position with FIFO, bid < ask. Runs are deterministic across thread counts. 209 tests pass in 19 s.
 
 ## 6. Benchmarks
 
