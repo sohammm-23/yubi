@@ -97,7 +97,7 @@ Except for `broken`, every candidate keeps the first GLFT portfolio entry identi
 | wider | 1.62 |
 | **total** | **9.75** |
 
-`mm frontier` wall time for this report: **6.11 s** with no search. The phase is CPU-bound and dominated by replaying every found theta against every candidate; it is still an order of magnitude cheaper than the search it replaces (see the table above). The development machine carried an unrelated load average above 15 during this run, so an idle 8-core box is faster.
+`mm frontier` wall time for this report: **6.55 s** with no search. The phase is CPU-bound and dominated by replaying every found theta against every candidate, so it grows with candidates x findings x held-out seeds.
 
 ## Reproduce
 
