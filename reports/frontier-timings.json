@@ -1,12 +1,13 @@
 {
   "candidates": {
-    "broken": 91.818630542,
-    "default": 218.00684125,
-    "low_position": 107.353569917,
-    "single_glft": 90.640867208,
-    "tighter": 112.911167542,
-    "toxicity_long": 114.503131792,
-    "wider": 155.091841792
+    "broken": 1.046718209,
+    "default": 1.216636208,
+    "low_position": 1.3934043329999999,
+    "single_glft": 0.949789875,
+    "tighter": 0.996990416,
+    "toxicity_long": 1.255657083,
+    "tuned_v1": 1.272837875,
+    "wider": 1.620181583
   },
-  "total_seconds": 890.326050043
+  "total_seconds": 9.752215582000002
 }

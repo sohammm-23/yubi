@@ -2,7 +2,7 @@
 
 The frontier makes the average-vs-worst-case trade-off explicit and measured (spec sections 2, 8.5 and 16). Each candidate config is scored twice: an **average** over the seven hand-written scenarios on TRAIN seeds `0..10` (never a held-out seed), and a **worst case** over every red-team finding in `scenarios/found/`, replayed with that finding's own held-out seeds. Selection never looks at held-out seeds except through this worst-case constraint, so it is not tuned to them.
 
-`mm frontier` loads `config/default.toml`, applies each candidate's `overrides` from `config/candidates/<name>.toml`, and reuses the findings already on disk; `mm frontier --search` is the separate red-team step that finds them (budget 40 from `[redteam]`). The table covers 7 candidates and 9 findings.
+`mm frontier` loads `config/default.toml`, applies each candidate's `overrides` from `config/candidates/<name>.toml`, and reuses the findings already on disk; `mm frontier --search` is the separate red-team step that finds them (budget 40 from `[redteam]`). The table covers 7 candidates and 15 findings.
 
 ## Frontier
 
@@ -87,16 +87,17 @@ Except for `broken`, every candidate keeps the first GLFT portfolio entry identi
 
 | Red-team run | Wall time (s) |
 | --- | ---: |
-| broken | 91.82 |
-| default | 218.01 |
-| low_position | 107.35 |
-| single_glft | 90.64 |
-| tighter | 112.91 |
-| toxicity_long | 114.50 |
-| wider | 155.09 |
-| **total** | **890.33** |
+| broken | 1.05 |
+| default | 1.22 |
+| low_position | 1.39 |
+| single_glft | 0.95 |
+| tighter | 1.00 |
+| toxicity_long | 1.26 |
+| tuned_v1 | 1.27 |
+| wider | 1.62 |
+| **total** | **9.75** |
 
-`mm frontier` wall time for this report: **391.90 s** with no search. The phase is CPU-bound and dominated by replaying every found theta against every candidate; it is still an order of magnitude cheaper than the search it replaces (see the table above). The development machine carried an unrelated load average above 15 during this run, so an idle 8-core box is faster.
+`mm frontier` wall time for this report: **6.11 s** with no search. The phase is CPU-bound and dominated by replaying every found theta against every candidate; it is still an order of magnitude cheaper than the search it replaces (see the table above). The development machine carried an unrelated load average above 15 during this run, so an idle 8-core box is faster.
 
 ## Reproduce
 

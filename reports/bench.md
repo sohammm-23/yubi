@@ -24,7 +24,7 @@ Inventory residual is a residual: it is everything spread and adverse selection 
 | toxic | 421.4 ± 62.0 [356.3, 480.4] | 1.86 | -135 (seed 10017) | 226.2 | 307.5 | 710.09 | -58.09 | 0.00 | -230.58 | 50 |
 
 ```
-timing: 350 runs, 40.17 s wall, 26140 simulated steps/s
+timing: 350 runs, 0.67 s wall, 1578067 simulated steps/s
 ```
 
 ## Frontier
