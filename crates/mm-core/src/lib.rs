@@ -5,6 +5,7 @@
 #![allow(clippy::ptr_arg)]
 
 pub mod agent;
+pub mod checker;
 pub mod config;
 pub mod domain;
 pub mod learner;

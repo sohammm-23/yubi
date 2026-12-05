@@ -712,11 +712,24 @@ impl<'a> Sim<'a> {
 
 /// Run one market to completion.
 pub fn run(spec: &MarketSpec) -> RunLog {
-    run_with_audit(spec).0
+    run_inner(spec, None).0
 }
 
 /// Run one market and return its log together with the simulator's ledger.
 pub fn run_with_audit(spec: &MarketSpec) -> (RunLog, Audit) {
+    run_inner(spec, None)
+}
+
+/// Run one market and also return every event delivered to maker 0, in
+/// delivery order. Behaviour and the returned log are identical to [`run`];
+/// recording only clones the events on the maker-0 path.
+pub fn run_recording(spec: &MarketSpec) -> (RunLog, Vec<Event>) {
+    let mut recorded = Vec::new();
+    let (log, _audit) = run_inner(spec, Some(&mut recorded));
+    (log, recorded)
+}
+
+fn run_inner(spec: &MarketSpec, mut recorder: Option<&mut Vec<Event>>) -> (RunLog, Audit) {
     let value = ValuePath::generate(
         &spec.value,
         &mut participant_rng(spec.seed, VALUE_PARTICIPANT),
@@ -779,6 +792,11 @@ pub fn run_with_audit(spec: &MarketSpec) -> (RunLog, Audit) {
             let now = pending.at;
             match pending.delivery {
                 Delivery::ToMaker { maker, event } => {
+                    if maker == 0
+                        && let Some(buffer) = recorder.as_mut()
+                    {
+                        buffer.push(event.clone());
+                    }
                     sim.handle_to_maker(now, maker, event);
                 }
                 Delivery::ToBook { owner, action } => {

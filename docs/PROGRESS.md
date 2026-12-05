@@ -29,6 +29,10 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 | W2b | 2 | Interleaving checker (BFS, depth 8, ≤3 orders, real Agent) | worker | ✅ | After revision: **1,056,281 states, depth 8, 0 violations** (24.5 s release). Catches 3 planted bugs (re-verified by orchestrator). First version missed them — see ai-audit |
 | W2c | 2 | Agent pipeline + Hedge learner + `agent_props.rs` | worker | ✅ | 20 unit + proptests. End-to-end runs work; ~30 ms per 3,000-step run (~100k steps/s) |
 | H | 2 | Harness (`run_one`, `run_all`, `pnl_all`) + `determinism.rs` | orchestrator | ✅ | run twice + 4-thread pool identical; parallel batch == sequential |
+| W3a | 3 | Red team search, findings, replay, broken-agent M5 test | worker | ✅ | **M5 met**: broken agent toxic +12.9 vs found market −210 (held-out, 15 seeds). Default agent: worst found −416 (budget 40, ~36 s). Canonicalises theta because pinned serde_json float parsing is not exactly round-trip |
+| W3b | 3 | `mm` CLI: sim, bench, redteam, replay, bench-agent, demo | worker | ✅ | `mm demo` all PASS in 32 s (budget 90 s); bench-agent p99 ≈ 44 µs (budget 50 µs, tight); sim byte-identical across processes |
+| W3c | 3 | Interleaving checker moved into `mm_core::checker` (for `mm demo`) | worker | ✅ | Same 1,056,281 states at depth 8 (behaviour unchanged); depth 6 = 87,501 states in ~1 s for the demo; mutation still caught via library path |
+| W4a | 4 | Diagnose low PnL + tune config on train seeds 0–999 | worker | 🔄 | started early: agent quality is the biggest risk |
 | fix | 2 | Simulator cash sign bug; rate limit 200 → 1000/s | orchestrator | ✅ | found by first end-to-end run, see ai-audit |
 | W2a | 2 | Event loop (heap by deliver_at, seq) + 7 adversaries + market props | worker | ✅ | 33 tests; ~2M steps/s with zero makers (release). Attribution uses true value, horizon 5 steps |
 | W2d | 2 | Reports: bootstrap CI, Sharpe, drawdown, attribution, latency | worker | ✅ | 15 tests; identity spread + adverse − fees + residual = total holds exactly |
