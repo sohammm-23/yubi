@@ -53,7 +53,6 @@ pub struct Oracle<'a>(pub(crate) &'a ValuePath);
 
 impl<'a> Oracle<'a> {
     /// Build an oracle. Restricted to the simulator so makers never get one.
-    #[allow(dead_code)] // The adversary implementations are the first callers.
     pub(crate) fn new(path: &'a ValuePath) -> Self {
         Oracle(path)
     }

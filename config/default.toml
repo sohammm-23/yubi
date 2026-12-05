@@ -40,7 +40,7 @@ max_order_qty = 5
 max_open_orders = 4
 price_band_sigmas = 8.0
 min_band_ticks = 25
-max_msgs_per_sec = 200
+max_msgs_per_sec = 1000
 stale_after_ns = 200_000_000
 max_drawdown = 5000
 

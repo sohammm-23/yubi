@@ -26,13 +26,17 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 | W1c | 1 | Signals + GLFT/Defensive policy | worker | ✅ | 18 tests; GLFT matches orchestrator's hand values; intensity fit needs ≥2 buckets with 20 fills (deliberate relaxation, documented) |
 | W1d | 1 | Value path, RNG helpers, theta → MarketSpec, 7 scenarios | worker | ✅ | 29 tests. Orchestrator fix: default `rival_makers` 2 → 0 (was making every scenario "crowded") |
 | W1b | 1 | OMS + risk gate + `risk_props.rs` | worker | ✅ | 45 unit + 3 property tests. Orchestrator: `min_band_ticks` 5 → 25 (band was narrower than legitimate wide GLFT quotes) |
-| W2b | 2 | Interleaving checker (BFS, depth 8, ≤3 orders, real Agent) | worker | 🔄 | waits on W2c's `Agent::on_event` |
-| W2c | 2 | Agent pipeline + Hedge learner + `agent_props.rs` | worker | 🔄 | |
-| W2a | 2 | Event loop (heap by deliver_at, seq) + 7 adversaries + market props | worker | 🔄 | started early: needs only book/value/dist |
-| W2d | 2 | Reports: bootstrap CI, Sharpe, drawdown, attribution, latency | worker | 🔄 | |
+| W2b | 2 | Interleaving checker (BFS, depth 8, ≤3 orders, real Agent) | worker | ✅ | After revision: **1,056,281 states, depth 8, 0 violations** (24.5 s release). Catches 3 planted bugs (re-verified by orchestrator). First version missed them — see ai-audit |
+| W2c | 2 | Agent pipeline + Hedge learner + `agent_props.rs` | worker | ✅ | 20 unit + proptests. End-to-end runs work; ~30 ms per 3,000-step run (~100k steps/s) |
+| H | 2 | Harness (`run_one`, `run_all`, `pnl_all`) + `determinism.rs` | orchestrator | ✅ | run twice + 4-thread pool identical; parallel batch == sequential |
+| fix | 2 | Simulator cash sign bug; rate limit 200 → 1000/s | orchestrator | ✅ | found by first end-to-end run, see ai-audit |
+| W2a | 2 | Event loop (heap by deliver_at, seq) + 7 adversaries + market props | worker | ✅ | 33 tests; ~2M steps/s with zero makers (release). Attribution uses true value, horizon 5 steps |
+| W2d | 2 | Reports: bootstrap CI, Sharpe, drawdown, attribution, latency | worker | ✅ | 15 tests; identity spread + adverse − fees + residual = total holds exactly |
 | T0b | 0 | Dockerfile, Makefile, CI, symlinks, ai-audit.md | worker | ✅ | Images pinned by index digest; actions pinned by SHA. **Cold build 133 s, over the 90 s budget**: to profile after T0a |
 
 ## Log
 
 - **Sat 17:53** Plan approved. Rust 1.98.0 installed. 13/13 pinned crate versions exist on crates.io (`toml` is published as `1.2.3+spec-1.1.0`; `=1.2.3` still matches). No `skeleton/` was provided, so T0a writes it from the spec. Docker Desktop started.
 - **Sat 18:05** Wave 0 started (T0a, T0b in parallel).
+- **Sat ~20:45** Wave 1 accepted and pushed. Disk was 99% full (Docker crashed); pruned Docker with owner's approval (12 GB free).
+- **Sat ~21:40** Wave 2 accepted. First end-to-end runs exposed a simulator cash sign bug and a starving rate limit (both fixed). Agent quality is weak so far (benign ≈ +15, toxic ≈ −340 per run with fills unblocked): tuning is Wave 4's job.
