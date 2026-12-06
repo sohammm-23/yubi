@@ -4,8 +4,8 @@
 .PHONY: run test lint bench redteam replay demo demo-time
 
 run:
-	docker build -t yubi-mm . && \
-	if [ -t 1 ]; then docker run --rm -t yubi-mm demo; else docker run --rm yubi-mm demo; fi
+	docker build -t mm-agent . && \
+	if [ -t 1 ]; then docker run --rm -t mm-agent demo; else docker run --rm mm-agent demo; fi
 
 test:
 	cargo test --workspace --locked
@@ -29,10 +29,10 @@ demo:
 # Both times are printed even if the demo exits non-zero.
 demo-time:
 	@start=$$(date +%s); \
-	docker build --no-cache -t yubi-mm .; build_rc=$$?; \
+	docker build --no-cache -t mm-agent .; build_rc=$$?; \
 	mid=$$(date +%s); \
 	run_rc=0; \
-	if [ $$build_rc -eq 0 ]; then docker run --rm yubi-mm demo; run_rc=$$?; fi; \
+	if [ $$build_rc -eq 0 ]; then docker run --rm mm-agent demo; run_rc=$$?; fi; \
 	end=$$(date +%s); \
 	printf 'cold docker build: %ss\n' "$$((mid - start))"; \
 	[ $$build_rc -ne 0 ] || printf 'docker run (mm demo): %ss\n' "$$((end - mid))"; \

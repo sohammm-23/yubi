@@ -1190,7 +1190,7 @@ fn render_svg(rows: &[Row], floor: f64, winner_name: Option<&str>) -> String {
     );
     let _ = writeln!(
         svg,
-        r##"<text x="{LEFT}" y="34" font-size="20" font-weight="bold" fill="#1f2937">Yubi frontier: average vs worst held-out market</text>"##
+        r##"<text x="{LEFT}" y="34" font-size="20" font-weight="bold" fill="#1f2937">Frontier: average vs worst held-out market</text>"##
     );
     let _ = writeln!(
         svg,

@@ -351,7 +351,7 @@ pub fn run(cfg: &Config, color: ColorChoice) -> Result<()> {
 fn intro(term: &Term, cfg: &Config) -> String {
     let panel = term.panel(
         WIDTH,
-        "yubi · adversarially certified market maker",
+        "Adversarially certified market-making agent",
         Tone::Accent,
         &[
             (

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="940" height="580" viewBox="0 0 940 580" font-family="Helvetica, Arial, sans-serif">
 <rect width="940" height="580" fill="#ffffff"/>
-<text x="110" y="34" font-size="20" font-weight="bold" fill="#1f2937">Yubi frontier: average vs worst held-out market</text>
+<text x="110" y="34" font-size="20" font-weight="bold" fill="#1f2937">Frontier: average vs worst held-out market</text>
 <text x="110" y="54" font-size="12" fill="#6b7280">x = worst held-out mean over every found scenario; y = mean over 7 hand-written scenarios on train seeds. Points right of the floor clear it.</text>
 <rect x="110" y="70" width="790" height="398" fill="#fafafa" stroke="#d1d5db"/>
 <line x1="110" y1="468.00" x2="900.00" y2="468.00" stroke="#e5e7eb"/>

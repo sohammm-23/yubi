@@ -1,4 +1,4 @@
-# Multi-stage build for yubi-mm. Base images are pinned by manifest-list digest so
+# Multi-stage build for the market-making agent (`mm`). Base images are pinned by manifest-list digest so
 # the same Dockerfile builds on linux/amd64 and linux/arm64.
 
 FROM rust:1.98.0-slim-bookworm@sha256:1469a27c125cb5a3aebfa4f4e4665d935b02fb72cc093b2c974b3d740e43f157 AS builder
@@ -30,20 +30,20 @@ RUN find crates -name '*.rs' -exec touch {} + \
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
-RUN groupadd --gid 10001 yubi \
-    && useradd --uid 10001 --gid 10001 --create-home --no-log-init yubi
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid 10001 --create-home --no-log-init app
 
 WORKDIR /app
 
 COPY --from=builder /build/target/release/mm /usr/local/bin/mm
-COPY --chown=yubi:yubi config ./config
-COPY --chown=yubi:yubi scenarios ./scenarios
+COPY --chown=app:app config ./config
+COPY --chown=app:app scenarios ./scenarios
 
 # mm redteam writes findings into scenarios/found/, mm bench/demo write reports/.
 RUN mkdir -p reports scenarios/found \
-    && chown -R yubi:yubi reports scenarios/found
+    && chown -R app:app reports scenarios/found
 
-USER yubi
+USER app
 
 ENTRYPOINT ["mm"]
 CMD ["demo"]
