@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues live in GitHub Issues for sohammm-23/yubi (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues for sohammm-23/yubi-challenge-soham (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

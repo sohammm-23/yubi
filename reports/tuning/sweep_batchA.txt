@@ -1,6 +1,3 @@
-   Compiling mm-core v0.1.0 (/Users/soham/Desktop/yubi/crates/mm-core)
-   Compiling mm-sim v0.1.0 (/Users/soham/Desktop/yubi/crates/mm-sim)
-   Compiling mm-lab v0.1.0 (/Users/soham/Desktop/yubi/crates/mm-lab)
     Finished `release` profile [optimized] target(s) in 6.07s
      Running `target/release/examples/sweep --seeds 20 --variant 'base:' --variant 'r1:agent.quote.requote_ticks=1' --variant 'r2:agent.quote.requote_ticks=2' --variant 'e1:agent.quote.exclude_own_from_book=true' --variant 'r1e1:agent.quote.requote_ticks=1,agent.quote.exclude_own_from_book=true' --variant 'r2e1:agent.quote.requote_ticks=2,agent.quote.exclude_own_from_book=true'`
 

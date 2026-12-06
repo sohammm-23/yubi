@@ -1,84 +1,77 @@
-# Adversarially certified market maker
+# Submission Header: Problem 3 – Adversarial Market-Making Agent  
+**Candidate Name:** Soham Rawat  
+**Institution & Roll Identifier:** Vellore Institute of Technology, Chennai | 23BCE1874  
+**GitHub Repository Link:** https://github.com/sohammm-23/yubi-challenge-soham  
+**Target Commit Hash:** COMMIT_SHA_PENDING  
+**Interactive report:** https://sohammm-23.github.io/yubi-challenge-soham/
 
-Name: <NAME>
-Roll number: <ROLL NUMBER>
-Repository: https://github.com/sohammm-23/yubi
-Interactive report: https://sohammm-23.github.io/yubi/
-Commit: <FROZEN SHA>
+## 1. Problem Definition
 
-## 1. Problem definition
+A market maker quotes a bid and an ask, earning the spread from uninformed traders and losing to informed traders, jumps and faster agents. The goal: profitable quoting inside hard risk limits, on unseen markets and against live agents.
 
-Quote both sides of a limit order book, earn the spread on uninformed flow, and bound losses against informed flow, on unseen data and against live agents.
+## 2. Solution Approach with usecase
 
-## 2. Solution approach
+1. `make run` builds the container and runs `mm demo`: invariant checks, a held-out tournament, a red-team search and a replay.
+2. Every exchange event flows through one pipeline ending in a risk gate; only approved orders reach the exchange.
+3. A Hedge learner weights nine quoting experts by counterfactual performance on the public tape.
+4. A red-team search finds the worst market; every finding is replayed in CI against a −1000 floor.
+5. `mm live` trades through a swappable protocol codec.
 
-Three claims: (a) Risk limits hold under every message ordering: an explicit-state checker enumerates legal deliveries to depth 8 and runs the real agent on each. (b) Worst-case PnL is measured: a red-team search finds the parameters that lose most, and each finding becomes a permanent replay regression. (c) Hedge weights a portfolio of quoting policies by recent public-tape performance, adapting without retuning.
+Trade-offs: ship the best average above the floor (measured frontier); accept optimistic counterfactual fills to keep the learner adaptive. Rejected: a conformal spread (fills depend on the quote, breaking exchangeability) and a "widen when losing" switch (it stops getting fills, so never relearns).
 
-Rejected after a pre-build prototype: a conformal spread (fills depend on the quote, so exchangeability fails) and a "go wide when losing" switch (it stops getting fills, so it never relearns).
+## 3. User Interface Design
 
-## 3. User interface
+`make run` (147 s cold, 100 s of it pulling the base image; 32 s cached) prints a plain-English PASS/FAIL report. `mm report` builds the interactive page: a race against a fixed-quote agent, what-if sliders, an animated order book and learner weights.
 
-`make run` builds the image and runs `mm demo`: 147 s fully cold on an M2 (100 s of it downloading the base image), about 32 s with the base image cached. 
+## 4. System Architecture & Technical Approach
 
-| Command | Purpose |
-| --- | --- |
-| `make run` | build image, run demo |
-| `mm bench --seeds 50` | held-out report |
-| `mm redteam` / `mm replay` | find / regress worst case |
-| `mm live --url <url>` | live adapter (`--features live`) |
-
-## 4. Architecture
-
-Crates: `mm-core` ← `mm-sim` ← `mm-lab` ← `mm-cli`; `mm-venue` behind the `live` feature. `mm-core` has no I/O, clock, threads, or RNG.
-
-Pipeline: event → OMS → signals → Hedge → `to_tick` → `reconcile` → risk gate → `Approved`.
+Crates: `mm-core` (pure agent) ← `mm-sim` ← `mm-lab` ← `mm-cli`; async `mm-venue` behind a feature flag. Quoting follows Guéant–Lehalle–Fernandez-Tapia (fill intensity A·e^(−kδ), inventory q):
 
 ```
-c = (1/g) ln(1 + g/k);  omega = sqrt((g sigma^2 / (2Ak)) (1 + g/k)^(k/g + 1))
-bid = fair - spread_mult (c + ((2q+1)/2) omega + toxicity adverse_bid)
-loss_i = forget loss_i - r_i/scale;  w_i = exp(-eta (loss_i - min_j loss_j)) / Z
+c = ln(1 + g/k)/g;  ω = sqrt(gσ²/(2Ak) · (1 + g/k)^(k/g + 1))
+bid = fair − m(c + (2q+1)ω/2 + toxicity);  ask mirrored
+w_i ∝ exp(−η(L_i − min L));  L_i ← λL_i − r_i/scale
 ```
 
-`Approved(pub(crate) Command)` can only be built by the risk gate; a `compile_fail` doctest proves it.
+Integer ticks for prices and cash; a `BTreeMap<Px, VecDeque>` book for price-time priority; a (time, sequence) min-heap and per-participant ChaCha8 streams make runs byte-reproducible. Terminal orders retire to a capped map, so events cost O(open orders). Only the risk gate can build `Approved(pub(crate) Command)`.
 
-## 5. Invariants
+## 5. Invariants, Concurrency & Edge Conditions
 
-The interleaving checker runs the shipping quote logic over 419,765 states to depth 8: 0 violations. Mutation testing confirms it catches 3 planted bugs (in-flight exposure, position instead of `worst_long`, wrong `TooLateToCancel` state). Property tests: the OMS never drops a fill, the gate only shrinks or drops, the book conserves cash and position with FIFO, bid < ask. Runs are deterministic across thread counts. 217 tests pass in 36 s.
+Guaranteed: worst-case position (counting in-flight orders) within limit; legal order states after every message; duplicates change nothing; no dropped fills; bid < ask; conserved cash and position.
 
-## 6. Benchmarks
+An explicit-state checker runs the real agent over every legal ordering (fill before ack, cancel racing a fill, TooLateToCancel, duplicates) to depth 8: 419,765 states, 0 violations; it catches 3 planted bugs. Adversaries: informed flow, latency arbitrage, sweeps, spoofing, flow manipulation, jumps, rival makers. The core is single-threaded per symbol; rayon parallelizes runs with ordered reduction. 217 tests.
 
-Held-out seeds 10000-10049, 50 runs each, mean PnL ± 95% CI (ticks x lots):
+## 6. Empirical Benchmarks & Performance Metrics
 
-| Scenario | PnL | Worst run |
-| --- | --- | --- |
-| benign | 1017 ± 55 | 576 |
-| mixed | 917 ± 67 | 345 |
-| toxic | 421 ± 62 | -135 |
-| crowded | 212 ± 16 | 4 |
+Held-out seeds 10000–10049, mean PnL ± 95% CI per 3,000-step run:
 
-Frontier (average on train seeds; worst held-out mean over 15 red-team findings):
+| Scenario | Ours | Fixed quotes | Sharpe |
+| --- | --- | --- | --- |
+| benign | 1017 ± 55 | 683 | 5.1 |
+| mixed | 917 ± 67 | 651 | 3.9 |
+| toxic | 421 ± 62 | 80 | 1.9 |
+| crowded | 212 ± 16 | 220 | 3.7 |
 
-| Config | Average | Worst |
-| --- | --- | --- |
-| shipping | 1322 | -468 |
-| before frontier | 1174 | -711 |
-| single GLFT | 380 | -848 |
-| fixed quotes | 614 | -3478 |
+Worst held-out mean over 15 red-team markets: ours −468, pre-frontier −711, single GLFT −848, fixed quotes −3478. Hedge beats single GLFT on its worst market (−334 vs −654). `on_event` p99 0.8–1.5 µs; 1.58M steps/s.
 
-Spread capture is +1.6 to 2.5 ticks per fill; adverse selection is near zero except in toxic. On single GLFT's own worst market, Hedge scores -334 vs -654. `on_event` p99 is 0.8-1.5 µs (budget 50 µs). Apple M2, 8 cores, macOS 26.2, rustc 1.98.0.
+Environment: Apple M2, 8 cores, macOS 26.2, rustc 1.98.0. Assumptions: 1 ms steps, 500 µs latency, 0.5 tick/step volatility, 1-tick taker fee; tuning seeds 0–999.
 
-## 7. Trade-offs and 10x limits
+## 7. Trade-Off Analysis & Scalability Limits
 
-The shipping config is the best average above a -1000 floor; `low_position` trades 80 average for a 29 better worst case, and wider quotes cost PnL in `crowded`. Counterfactual fills ignore queue position; without a public tape the average falls from 1322 to 632. The red team covers only expressible adversaries. `manipulated` earns most because the simulated manipulator pays the spread. The live protocol is unknown and `wss://` is unsupported.
+- Average vs worst case: `low_position` trades 80 average for a 29 better worst case; wide quotes lose fills in crowded markets.
+- Determinism over speed: integer ticks, ordered maps and sequential reductions make every result replayable.
+- Without a public tape, experts score on own fills: average 1322 falls to 632.
+- The red team covers only simulated adversaries; the live protocol is unknown.
 
-At 10x, red-team cost grows with budget x seeds x simulation, so shard it as a job queue; the agent scales per symbol on its own core.
+At 10×, red-team search (budget × seeds × simulation) is the bottleneck: shard it as a job queue. The agent scales one core per symbol.
 
-## 8. AI audit log
+## 8. AI Assistance Audit Log
 
-- Simulator cash sign: `apply_fill` paid us on seller hits; caught by hand-recomputing the fill log (+89,999 vs -29,987).
-- A checker passed a planted bug because its limits made a breach unreachable; limits were retuned and three mutations verified.
-- i64 price overflow: sigma/own-quote feedback pushed an ask to -1.68e18; fixed with clamps and an absolute price band.
-- A 200/s message cap silently dropped almost every place (7 fills per run, 150 when raised).
-- The OMS scanned every order ever placed on each event; profiling a slow demo found it (104 s to 6 s).
+Tools: Claude Opus 5.5 (orchestrator: planning, review) and DeepSeek V4.1 Flash workers (most code), via OpenCode. Every report was verified by rebuilding, retesting and reading diffs.
+
+- Cash sign bug: sellers hitting our bid paid us; caught by recomputing a fill log by hand.
+- The checker passed a planted bug (breach unreachable); retuned and mutation-verified.
+- i64 price overflow from σ/own-quote feedback; fixed at the root.
+- The OMS rescanned every past order per event; profiling found it (demo 104 s → 6 s).
 
 Full log: `docs/ai-audit.md`.

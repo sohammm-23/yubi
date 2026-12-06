@@ -1,6 +1,3 @@
-   Compiling mm-core v0.1.0 (/Users/soham/Desktop/yubi/crates/mm-core)
-   Compiling mm-sim v0.1.0 (/Users/soham/Desktop/yubi/crates/mm-sim)
-   Compiling mm-lab v0.1.0 (/Users/soham/Desktop/yubi/crates/mm-lab)
     Finished `release` profile [optimized] target(s) in 8.35s
      Running `target/release/examples/sweep --seeds 20 --variant 'shipped:'`
 
