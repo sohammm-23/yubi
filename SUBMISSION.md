@@ -2,7 +2,7 @@
 **Candidate Name:** Soham Rawat  
 **Institution & Roll Identifier:** Vellore Institute of Technology, Chennai | 23BCE1874  
 **GitHub Repository Link:** https://github.com/sohammm-23/yubi-challenge-soham  
-**Target Commit Hash:** COMMIT_SHA_PENDING  
+**Target Commit Hash:** 40b24915bd53bff73cfc2e3e8388cec4ef1e61f8 (code freeze; next commit records it)  
 **Interactive report:** https://sohammm-23.github.io/yubi-challenge-soham/
 
 ## 1. Problem Definition
