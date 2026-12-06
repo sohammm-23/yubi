@@ -60,6 +60,13 @@ Status key: ⏳ queued · 🔄 running · 🔍 in review · ↩️ sent back · 
 - **Sun 00:50** OMS retirement fix. Demo now runs the full-strength checks in ~6 s; demo's own red-team result no longer pollutes `scenarios/found/`.
 - **Sun 00:50** Final numbers in README and SUBMISSION (786 words). CI green on all four jobs. Fresh clone + `make run`: PASS. Cold `make run` 147 s (100 s of it pulling the base image; 21 s build with the base image cached; demo 11 s in Docker).
 
+## Presentation (owner request, Sun ~01:00)
+
+| # | Task | Worker | Status |
+|---|---|---|---|
+| W7a | `mm report` → `docs/index.html`: interactive, self-contained report (race vs fixed quotes, what-if grid, order-book ladder, learner weights, narrated tape, checker walk-through, invariants, leaderboard, frontier, red-team map, AI audit), published with GitHub Pages | worker | ✅ 2.1 MB, ~31 s to generate; orchestrator sent back 2 rounds of polish (raw backticks; frontier labels first overlapping, then visually swapped) |
+| W7b | Polished, self-explaining terminal `mm demo` (same checks and numbers; color only on a TTY) | worker | ✅ 75 lines, 0 escape codes when piped, ~9 s |
+
 ## Remaining before the freeze (Sun 14:00 IST)
 - Owner fills `Name` and `Roll number` in SUBMISSION.md.
 - Final commit, then `git tag submission` and record the SHA in SUBMISSION.md (a commit of its own; the tag points at the final SHA).

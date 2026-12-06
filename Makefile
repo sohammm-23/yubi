@@ -4,7 +4,8 @@
 .PHONY: run test lint bench redteam replay demo demo-time
 
 run:
-	docker build -t yubi-mm . && docker run --rm yubi-mm demo
+	docker build -t yubi-mm . && \
+	if [ -t 1 ]; then docker run --rm -t yubi-mm demo; else docker run --rm yubi-mm demo; fi
 
 test:
 	cargo test --workspace --locked

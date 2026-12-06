@@ -57,45 +57,59 @@ struct Candidate {
 
 /// Worst held-out mean over all found findings for one candidate.
 #[derive(Clone)]
-struct WorstCase {
-    mean: f64,
+pub struct WorstCase {
+    pub mean: f64,
     /// `scenarios/found/<file>` that produced the worst mean.
-    finding: String,
+    pub finding: String,
 }
 
 /// One row of the frontier table.
-struct Row {
-    name: String,
+pub struct Row {
+    pub name: String,
     /// Mean over the per-scenario train means.
-    avg: f64,
+    pub avg: f64,
     /// Per-scenario mean PnL on train seeds, in `load_scenarios` order.
-    scenario_means: Vec<(String, f64)>,
+    pub scenario_means: Vec<(String, f64)>,
     /// `None` when `scenarios/found/` is empty.
-    worst: Option<WorstCase>,
-    above_floor: bool,
-    overrides: Vec<String>,
+    pub worst: Option<WorstCase>,
+    pub above_floor: bool,
+    pub overrides: Vec<String>,
 }
 
 /// Cross-mode comparison for the no-tape fallback (spec sections 9 and 16).
-struct FallbackRow {
-    scenario: String,
-    tape_mean: f64,
-    tape_half: f64,
-    own_mean: f64,
-    own_half: f64,
+pub struct FallbackRow {
+    pub scenario: String,
+    pub tape_mean: f64,
+    pub tape_half: f64,
+    pub own_mean: f64,
+    pub own_half: f64,
 }
 
 /// What the M6 check needs: one finding replayed under two portfolios.
-struct M6 {
-    finding: String,
-    default_mean: f64,
-    default_lo: f64,
-    default_hi: f64,
-    single_mean: f64,
-    single_lo: f64,
-    single_hi: f64,
-    seeds: usize,
-    theta: mm_lab::theta::Theta,
+pub struct M6 {
+    pub finding: String,
+    pub default_mean: f64,
+    pub default_lo: f64,
+    pub default_hi: f64,
+    pub single_mean: f64,
+    pub single_lo: f64,
+    pub single_hi: f64,
+    pub seeds: usize,
+    pub theta: mm_lab::theta::Theta,
+}
+
+/// Everything both `mm frontier` and `mm report` need from the frontier pass.
+pub struct FrontierData {
+    pub rows: Vec<Row>,
+    pub findings: Vec<(String, Finding)>,
+    pub scenarios: Vec<Scenario>,
+    pub floor: f64,
+    pub train_seeds: u64,
+    pub eval_seconds: f64,
+    pub m6: Option<M6>,
+    pub fallback: Vec<FallbackRow>,
+    /// The candidate `winner` selects, if any.
+    pub selected: Option<String>,
 }
 
 /// Entry point from `main`.
@@ -115,12 +129,10 @@ pub fn run(
     let started = Instant::now();
 
     let candidates = load_candidates(Path::new(CANDIDATE_DIR))?;
-    let scenarios = load_scenarios()?;
     fs::create_dir_all(REPORT_DIR).with_context(|| format!("creating {REPORT_DIR}/"))?;
 
     let mut search_times: Vec<(String, f64)> = Vec::new();
     let mut search_total = 0.0;
-    let mut findings = load_findings(Path::new(FOUND_DIR))?;
 
     if search_first {
         for candidate in &candidates {
@@ -143,11 +155,84 @@ pub fn run(
         }
         println!("redteam total: {search_total:.2} s");
         write_timings(&search_times, search_total)?;
-        findings = load_findings(Path::new(FOUND_DIR))?;
     } else if let Some((times, total)) = read_timings()? {
         search_times = times;
         search_total = total;
     }
+
+    let data = compute_frontier(config_path, base_sets, train_seeds, floor)?;
+    let rows = &data.rows;
+    let elapsed = data.eval_seconds;
+    let total_elapsed = started.elapsed().as_secs_f64();
+    let markdown = render_markdown(
+        rows,
+        floor,
+        train_seeds,
+        &search_times,
+        search_total,
+        elapsed,
+        data.m6.as_ref(),
+        &data.fallback,
+        data.scenarios.len(),
+        data.findings.len(),
+    );
+    let frontier_md = report_path("frontier.md");
+    fs::write(&frontier_md, &markdown)
+        .with_context(|| format!("writing {}", frontier_md.display()))?;
+
+    let svg = render_svg(
+        rows,
+        floor,
+        winner(rows, floor).map(|row| row.name.as_str()),
+    );
+    let svg_path = report_path("frontier.svg");
+    fs::write(&svg_path, &svg).with_context(|| format!("writing {}", svg_path.display()))?;
+
+    append_bench_section(&render_bench_section(rows, floor))?;
+
+    let table = frontier_table(rows, floor);
+    println!();
+    print!("{table}");
+    println!();
+    match winner(rows, floor) {
+        Some(row) => println!(
+            "winner: {} (avg {:.1}, worst held-out {:.1}, floor {:.0})",
+            row.name,
+            row.avg,
+            row.worst.as_ref().map_or(f64::NAN, |w| w.mean),
+            floor
+        ),
+        None => println!("winner: none (no candidate is at or above floor {floor:.0})"),
+    }
+    println!(
+        "wall: eval {elapsed:.2} s, total {total_elapsed:.2} s ({} candidates, {} findings, \
+         {train_seeds} train seeds/scenario)",
+        rows.len(),
+        data.findings.len()
+    );
+    println!("wrote {}", frontier_md.display());
+    println!("wrote {}", svg_path.display());
+    Ok(())
+}
+
+/// Compute the frontier exactly as `mm frontier` reports it, without writing
+/// any files. `mm report` calls this so the HTML page cannot drift from the
+/// frontier report: both paths share this function.
+pub fn compute_frontier(
+    config_path: &Path,
+    base_sets: &[String],
+    train_seeds: u64,
+    floor: f64,
+) -> Result<FrontierData> {
+    if train_seeds == 0 {
+        bail!("train_seeds must be at least 1");
+    }
+    if !floor.is_finite() {
+        bail!("floor must be finite");
+    }
+    let candidates = load_candidates(Path::new(CANDIDATE_DIR))?;
+    let scenarios = load_scenarios()?;
+    let findings = load_findings(Path::new(FOUND_DIR))?;
 
     let eval_started = Instant::now();
     let seed_list: Vec<u64> = (0..train_seeds).collect();
@@ -174,62 +259,26 @@ pub fn run(
             candidate.name,
             avg,
             rows.last()
-                .and_then(|r| r.worst.as_ref())
-                .map_or(f64::NAN, |w| w.mean),
+                .and_then(|row| row.worst.as_ref())
+                .map_or(f64::NAN, |worst| worst.mean),
             if above_floor { "" } else { "  (below floor)" }
         );
     }
 
     let m6 = m6_check(&built, &findings)?;
     let fallback = fallback_table(&built, &scenarios, &seed_list)?;
-
-    let elapsed = eval_started.elapsed().as_secs_f64();
-    let total_elapsed = started.elapsed().as_secs_f64();
-    let markdown = render_markdown(
-        &rows,
+    let selected = winner(&rows, floor).map(|row| row.name.clone());
+    Ok(FrontierData {
+        rows,
+        findings,
+        scenarios,
         floor,
         train_seeds,
-        &search_times,
-        search_total,
-        elapsed,
-        m6.as_ref(),
-        &fallback,
-        scenarios.len(),
-        findings.len(),
-    );
-    let frontier_md = report_path("frontier.md");
-    fs::write(&frontier_md, &markdown)
-        .with_context(|| format!("writing {}", frontier_md.display()))?;
-
-    let svg = render_svg(&rows, floor, winner(&rows, floor).map(|r| r.name.as_str()));
-    let svg_path = report_path("frontier.svg");
-    fs::write(&svg_path, &svg).with_context(|| format!("writing {}", svg_path.display()))?;
-
-    append_bench_section(&render_bench_section(&rows, floor))?;
-
-    let table = frontier_table(&rows, floor);
-    println!();
-    print!("{table}");
-    println!();
-    match winner(&rows, floor) {
-        Some(row) => println!(
-            "winner: {} (avg {:.1}, worst held-out {:.1}, floor {:.0})",
-            row.name,
-            row.avg,
-            row.worst.as_ref().map_or(f64::NAN, |w| w.mean),
-            floor
-        ),
-        None => println!("winner: none (no candidate is at or above floor {floor:.0})"),
-    }
-    println!(
-        "wall: eval {elapsed:.2} s, total {total_elapsed:.2} s ({} candidates, {} findings, \
-         {train_seeds} train seeds/scenario)",
-        rows.len(),
-        findings.len()
-    );
-    println!("wrote {}", frontier_md.display());
-    println!("wrote {}", svg_path.display());
-    Ok(())
+        eval_seconds: eval_started.elapsed().as_secs_f64(),
+        m6,
+        fallback,
+        selected,
+    })
 }
 
 // ---------------------------------------------------------------------------

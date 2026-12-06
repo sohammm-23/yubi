@@ -138,6 +138,54 @@ pub struct RunLog {
     pub events_processed: u64,
 }
 
+/// One step of the maker-0 trace: everything the replay needs except fills.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TraceStep {
+    /// The hidden true value at this step.
+    pub true_value: f64,
+    /// Public best bid at the end of the step, in ticks.
+    pub best_bid: Option<i64>,
+    /// Public best ask at the end of the step, in ticks.
+    pub best_ask: Option<i64>,
+    /// Maker 0's own best resting bid, in ticks.
+    pub own_bid: Option<i64>,
+    /// Maker 0's own best resting ask, in ticks.
+    pub own_ask: Option<i64>,
+    /// Top five bid levels, best first: `(price, quantity)`.
+    pub bid_depth: Vec<(i64, u32)>,
+    /// Top five ask levels, best first: `(price, quantity)`.
+    pub ask_depth: Vec<(i64, u32)>,
+    /// Prices where maker 0 has a resting bid (all of them, not just the top).
+    pub own_bids: Vec<i64>,
+    /// Prices where maker 0 has a resting ask.
+    pub own_asks: Vec<i64>,
+    /// Maker 0's position, in lots.
+    pub position: i64,
+    /// Maker 0's mark-to-market equity: `cash + position * round(true) - fees`.
+    pub equity: i64,
+}
+
+/// Maker 0's side of one fill, for replay markers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TraceFill {
+    pub step: u32,
+    pub side: Side,
+    pub px: i64,
+    pub qty: u32,
+}
+
+/// An optional, replay-oriented transcript of one run. Empty unless produced
+/// by [`run_traced`]; it never changes the run itself.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Trace {
+    pub steps: Vec<TraceStep>,
+    pub fills: Vec<TraceFill>,
+    /// Steps at which expert weights were sampled.
+    pub weight_steps: Vec<u32>,
+    /// Expert weights in portfolio order, one row per `weight_steps` entry.
+    pub weights: Vec<Vec<f64>>,
+}
+
 /// One match, recorded for the conservation audit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AuditTrade {
@@ -243,6 +291,15 @@ struct MakerState {
     fills: u32,
 }
 
+/// One resting order as the simulator tracks it, with the stock fields the
+/// trace needs. `qty` is the remaining quantity in lots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LiveOrder {
+    qty: u32,
+    px: Px,
+    side: Side,
+}
+
 /// Integer cash, position, and fees per participant.
 #[derive(Debug, Clone, Default)]
 struct Ledger {
@@ -288,8 +345,8 @@ struct Sim<'a> {
     spec: &'a MarketSpec,
     book: Book,
     ledger: Ledger,
-    /// Live orders keyed by `(owner, book id)` with their remaining quantity.
-    live: BTreeMap<(u32, u64), u32>,
+    /// Live orders keyed by `(owner, book id)`.
+    live: BTreeMap<(u32, u64), LiveOrder>,
     makers: Vec<MakerState>,
     heap: BinaryHeap<Reverse<Pending>>,
     sequence: u64,
@@ -502,6 +559,7 @@ impl<'a> Sim<'a> {
         let owner = request.owner.0;
         let id = request.id;
         let side = request.side;
+        let px = request.px;
         let before = self.book.view();
         let result = self.book.submit(request);
 
@@ -549,11 +607,25 @@ impl<'a> Sim<'a> {
                     }
                 }
                 if let Some(rested) = result.rested {
-                    self.live.insert((owner, id), rested.get());
+                    self.live.insert(
+                        (owner, id),
+                        LiveOrder {
+                            qty: rested.get(),
+                            px,
+                            side,
+                        },
+                    );
                 }
             }
         } else if let Some(rested) = result.rested {
-            self.live.insert((owner, id), rested.get());
+            self.live.insert(
+                (owner, id),
+                LiveOrder {
+                    qty: rested.get(),
+                    px,
+                    side,
+                },
+            );
         }
 
         for fill in &result.fills {
@@ -658,12 +730,54 @@ impl<'a> Sim<'a> {
 
     fn consume_live(&mut self, owner: u32, id: u64, qty: u32) {
         let key = (owner, id);
-        if let Some(remaining) = self.live.get_mut(&key) {
-            *remaining = remaining.saturating_sub(qty);
-            if *remaining == 0 {
+        if let Some(order) = self.live.get_mut(&key) {
+            order.qty = order.qty.saturating_sub(qty);
+            if order.qty == 0 {
                 self.live.remove(&key);
             }
         }
+    }
+
+    /// Maker 0's best resting bid and ask, in ticks.
+    fn own_best(&self) -> (Option<i64>, Option<i64>) {
+        let mut bid: Option<i64> = None;
+        let mut ask: Option<i64> = None;
+        for (&(owner, _), order) in &self.live {
+            if owner != 0 || order.qty == 0 {
+                continue;
+            }
+            match order.side {
+                Side::Bid => {
+                    bid = Some(bid.map_or(order.px.0, |current| current.max(order.px.0)));
+                }
+                Side::Ask => {
+                    ask = Some(ask.map_or(order.px.0, |current| current.min(order.px.0)));
+                }
+            }
+        }
+        (bid, ask)
+    }
+
+    /// Prices where maker 0 has any resting order, per side.
+    fn own_levels(&self) -> (Vec<i64>, Vec<i64>) {
+        let mut bids: BTreeMap<i64, u32> = BTreeMap::new();
+        let mut asks: BTreeMap<i64, u32> = BTreeMap::new();
+        for (&(owner, _), order) in &self.live {
+            if owner != 0 || order.qty == 0 {
+                continue;
+            }
+            match order.side {
+                Side::Bid => {
+                    let entry = bids.entry(order.px.0).or_insert(0);
+                    *entry = entry.saturating_add(order.qty);
+                }
+                Side::Ask => {
+                    let entry = asks.entry(order.px.0).or_insert(0);
+                    *entry = entry.saturating_add(order.qty);
+                }
+            }
+        }
+        (bids.into_keys().collect(), asks.into_keys().collect())
     }
 
     fn step_adversaries(
@@ -712,12 +826,12 @@ impl<'a> Sim<'a> {
 
 /// Run one market to completion.
 pub fn run(spec: &MarketSpec) -> RunLog {
-    run_inner(spec, None).0
+    run_inner(spec, None, None).0
 }
 
 /// Run one market and return its log together with the simulator's ledger.
 pub fn run_with_audit(spec: &MarketSpec) -> (RunLog, Audit) {
-    run_inner(spec, None)
+    run_inner(spec, None, None)
 }
 
 /// Run one market and also return every event delivered to maker 0, in
@@ -725,11 +839,39 @@ pub fn run_with_audit(spec: &MarketSpec) -> (RunLog, Audit) {
 /// recording only clones the events on the maker-0 path.
 pub fn run_recording(spec: &MarketSpec) -> (RunLog, Vec<Event>) {
     let mut recorded = Vec::new();
-    let (log, _audit) = run_inner(spec, Some(&mut recorded));
+    let (log, _audit) = run_inner(spec, Some(&mut recorded), None);
     (log, recorded)
 }
 
-fn run_inner(spec: &MarketSpec, mut recorder: Option<&mut Vec<Event>>) -> (RunLog, Audit) {
+/// Every this many steps, sample the Hedge learner's weights for the trace.
+const WEIGHT_SAMPLE_STRIDE: u32 = 10;
+
+/// Run one market and return its log together with a replay [`Trace`] of
+/// maker 0. The trace is observational: the returned log is identical to
+/// [`run`]'s, because the extra bookkeeping never feeds back into the agent.
+pub fn run_traced(spec: &MarketSpec) -> (RunLog, Trace) {
+    let mut trace = Trace::default();
+    let (log, _audit) = run_inner(spec, None, Some(&mut trace));
+    let step_ns = spec.step_ns.max(1);
+    trace.fills = log
+        .fills
+        .iter()
+        .filter(|fill| fill.maker == 0)
+        .map(|fill| TraceFill {
+            step: u32::try_from(fill.at.0 / step_ns).unwrap_or(u32::MAX),
+            side: fill.side,
+            px: fill.px.0,
+            qty: fill.qty,
+        })
+        .collect();
+    (log, trace)
+}
+
+fn run_inner(
+    spec: &MarketSpec,
+    mut recorder: Option<&mut Vec<Event>>,
+    mut tracer: Option<&mut Trace>,
+) -> (RunLog, Audit) {
     let value = ValuePath::generate(
         &spec.value,
         &mut participant_rng(spec.seed, VALUE_PARTICIPANT),
@@ -806,12 +948,50 @@ fn run_inner(spec: &MarketSpec, mut recorder: Option<&mut Vec<Event>>) -> (RunLo
         }
 
         // 5. Mark maker 0's equity to the true value.
+        let mark = oracle.value(step).round() as i64;
+        let equity = sim.ledger.cash(0) + sim.ledger.position(0) * mark - sim.ledger.fees(0);
         if !sim.makers.is_empty() {
-            let mark = oracle.value(step).round() as i64;
-            let equity = sim.ledger.cash(0) + sim.ledger.position(0) * mark - sim.ledger.fees(0);
             sim.equity.push(equity);
         }
-        sim.tops.push(sim.book.view());
+        let view = sim.book.view();
+        sim.tops.push(view);
+        if let Some(trace) = tracer.as_mut() {
+            let (own_bid, own_ask) = sim.own_best();
+            let (own_bids, own_asks) = sim.own_levels();
+            let bid_depth = sim
+                .book
+                .depth(Side::Bid)
+                .into_iter()
+                .take(5)
+                .map(|level| (level.px.0, level.qty))
+                .collect();
+            let ask_depth = sim
+                .book
+                .depth(Side::Ask)
+                .into_iter()
+                .take(5)
+                .map(|level| (level.px.0, level.qty))
+                .collect();
+            trace.steps.push(TraceStep {
+                true_value: oracle.value(step),
+                best_bid: view.bid.map(|level| level.px.0),
+                best_ask: view.ask.map(|level| level.px.0),
+                own_bid,
+                own_ask,
+                bid_depth,
+                ask_depth,
+                own_bids,
+                own_asks,
+                position: sim.ledger.position(0),
+                equity,
+            });
+            if step % WEIGHT_SAMPLE_STRIDE == 0
+                && let Some(maker) = sim.makers.first()
+            {
+                trace.weight_steps.push(step);
+                trace.weights.push(maker.agent.learner().weights().to_vec());
+            }
+        }
     }
 
     let last_step = spec.steps.saturating_sub(1);

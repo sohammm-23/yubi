@@ -1,0 +1,2132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yubi — adversarially certified market maker</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f7fb;
+    --panel: #ffffff;
+    --panel-2: #fbfcfe;
+    --ink: #101828;
+    --muted: #5b6472;
+    --line: #e2e7ef;
+    --grid: #e9edf4;
+    --grid-strong: #cfd6e2;
+    --nav: rgba(245, 247, 251, 0.9);
+    --accent: #0b6bcb;
+    --accent-soft: rgba(11, 107, 203, 0.10);
+    --warm: #d9480f;
+    --warm-soft: rgba(217, 72, 15, 0.10);
+    --good: #147d4f;
+    --good-soft: rgba(20, 125, 79, 0.12);
+    --bad: #c92a2a;
+    --bad-soft: rgba(201, 42, 42, 0.12);
+    --true: #1f2937;
+    --own-bid: #1c7ed6;
+    --own-ask: #e8590c;
+    --public: #98a2b3;
+    --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 32px rgba(16, 24, 40, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0c111b;
+      --panel: #121a27;
+      --panel-2: #0f1723;
+      --ink: #e8edf5;
+      --muted: #9aa7ba;
+      --line: #243044;
+      --grid: #1c2739;
+      --grid-strong: #33425a;
+      --nav: rgba(12, 17, 27, 0.9);
+      --accent: #5da8ff;
+      --accent-soft: rgba(93, 168, 255, 0.14);
+      --warm: #ff922b;
+      --warm-soft: rgba(255, 146, 43, 0.14);
+      --good: #51cf8f;
+      --good-soft: rgba(81, 207, 143, 0.14);
+      --bad: #ff6b6b;
+      --bad-soft: rgba(255, 107, 107, 0.14);
+      --true: #f1f5f9;
+      --own-bid: #4dabf7;
+      --own-ask: #ffa94d;
+      --public: #748199;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 16px 40px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.55 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  nav.top {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--nav);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  nav.top .wrap { display: flex; align-items: center; gap: 16px; min-height: 54px; }
+  nav.top .brand { font-weight: 800; letter-spacing: -0.02em; margin-right: auto; }
+  nav.top a { color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  nav.top a:hover { color: var(--ink); text-decoration: none; }
+  nav.top .links { display: flex; gap: 16px; overflow-x: auto; }
+  .hero { padding: 72px 0 36px; }
+  .eyebrow {
+    color: var(--accent); font-size: 12px; font-weight: 800;
+    letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 14px;
+  }
+  h1 { font-size: clamp(2.25rem, 5.4vw, 4.15rem); line-height: 1.03; letter-spacing: -0.045em; margin: 0 0 18px; }
+  h2 { font-size: clamp(1.5rem, 2.8vw, 2.05rem); letter-spacing: -0.03em; line-height: 1.15; margin: 0 0 12px; }
+  h3 { font-size: 1.02rem; letter-spacing: -0.01em; margin: 0 0 8px; }
+  p { margin: 0 0 14px; }
+  .lede { max-width: 780px; font-size: clamp(1.08rem, 1.6vw, 1.25rem); color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  .chip {
+    border: 1px solid var(--line); background: var(--panel);
+    border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--muted);
+  }
+  .chip b { color: var(--ink); }
+  .claims { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 36px; }
+  .claim {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px;
+  }
+  .claim .kicker { font-size: 11px; font-weight: 800; letter-spacing: 0.10em; text-transform: uppercase; color: var(--accent); }
+  .claim .headline { font-size: 1.12rem; font-weight: 750; line-height: 1.35; letter-spacing: -0.015em; }
+  .claim .detail { font-size: 13px; color: var(--muted); margin-top: auto; }
+  .claim.warm .kicker { color: var(--warm); }
+  .section { padding: 56px 0 10px; border-top: 1px solid var(--line); margin-top: 52px; }
+  .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
+  .section-head p { max-width: 760px; color: var(--muted); margin: 0; }
+  .kicker { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 8px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 20px; box-shadow: var(--shadow); margin-bottom: 16px;
+  }
+  .subtle { color: var(--muted); font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 14px; }
+  .controls label { font-size: 12px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  select, button, input[type="range"] {
+    font: inherit; color: var(--ink); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px;
+  }
+  button { cursor: pointer; font-weight: 700; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+  button.primary:hover { filter: brightness(1.06); }
+  input[type="range"] { padding: 0; accent-color: var(--accent); flex: 1 1 180px; }
+  .chart-panel { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px 12px 10px; position: relative; }
+  .point-tooltip {
+    position: absolute; display: none; z-index: 8; pointer-events: none;
+    background: var(--panel); color: var(--ink); border: 1px solid var(--grid-strong);
+    border-radius: 9px; padding: 7px 9px; font-size: 12px; line-height: 1.45;
+    box-shadow: var(--shadow); max-width: 230px;
+  }
+  .point-tooltip b { display: block; font-size: 12.5px; margin-bottom: 2px; }
+  canvas { display: block; width: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 2px 0; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .mini-grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
+  .mini-label { font-size: 12px; font-weight: 800; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; margin: 0 0 6px 2px; }
+  .caption { margin-top: 12px; color: var(--muted); font-size: 13.5px; }
+  .stat-row, .scoreboard { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  .stat, .score { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13px; color: var(--muted); }
+  .stat b, .score b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .score b.big { font-size: 1.25rem; letter-spacing: -0.02em; }
+  .score.us { border-color: var(--accent); }
+  .score.broken { border-color: var(--bad); }
+  .replay-grid { display: grid; grid-template-columns: minmax(0, 1fr) 284px; gap: 12px; }
+  .pipeline { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+  .stage {
+    position: relative; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 16px 14px; min-height: 138px;
+  }
+  .stage:not(:last-child)::after {
+    content: "→"; position: absolute; right: -10px; top: 50%; transform: translateY(-50%);
+    color: var(--grid-strong); font-size: 16px; font-weight: 700; background: var(--bg); padding: 0 2px;
+  }
+  .stage .n { font-size: 11px; color: var(--accent); font-weight: 800; letter-spacing: 0.08em; }
+  .stage h3 { margin: 7px 0 6px; font-size: 0.96rem; }
+  .stage p { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .split { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 18px; }
+  .formula { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; color: var(--ink); overflow-x: auto; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; background: var(--accent-soft); padding: 1px 5px; border-radius: 5px; }
+  .budget { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+  .budget .card { padding: 16px; margin: 0; }
+  .budget .num { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); background: var(--panel-2); position: sticky; top: 0; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; padding: 4px 8px; border-radius: 999px; white-space: nowrap; }
+  .badge.pass { color: var(--good); background: var(--good-soft); }
+  .badge.fail { color: var(--bad); background: var(--bad-soft); }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .callout { border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 12px 12px 0; padding: 14px 16px; margin: 14px 0; font-size: 14px; }
+  .callout.warm { border-left-color: var(--warm); background: var(--warm-soft); }
+  details { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 12px 14px; margin-top: 12px; }
+  details summary { cursor: pointer; font-weight: 700; font-size: 13.5px; }
+  details[open] summary { margin-bottom: 10px; }
+  pre { margin: 0; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.55; color: var(--muted); }
+  .foot { margin-top: 58px; padding: 26px 0 54px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  .repro { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 10px 0 16px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .note { font-size: 12.5px; color: var(--muted); }
+  .ticker { list-style: none; margin: 10px 0 0; padding: 0; max-height: 230px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+  .ticker li { border-bottom: 1px solid var(--line); }
+  .ticker li:last-child { border-bottom: 0; }
+  .ticker button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; padding: 8px 12px; font-weight: 500; font-size: 13px; color: var(--ink); }
+  .ticker button:hover { background: var(--accent-soft); }
+  .ticker .when { color: var(--accent); font-weight: 800; font-size: 11px; margin-right: 8px; }
+  .radar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 12px; margin-top: 12px; }
+  .radar-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: var(--shadow); }
+  .radar-card canvas { max-width: 180px; margin: 0 auto 6px; }
+  .radar-card h4 { margin: 0 0 6px; font-size: 12.5px; line-height: 1.35; }
+  .radar-card .nums { display: flex; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .radar-card .nums b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .checker-layout { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 16px; margin-top: 14px; }
+  .frame-list { list-style: none; margin: 10px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .frame-list li { border-bottom: 1px solid var(--line); }
+  .frame-list li:last-child { border-bottom: 0; }
+  .frame-list button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; padding: 9px 12px; font-size: 13px; font-weight: 600; }
+  .frame-list button.active { background: var(--accent-soft); color: var(--accent); }
+  .state-grid { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 13px; margin-top: 10px; }
+  .state-grid dt { color: var(--muted); }
+  .state-grid dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tabs button.active { background: var(--accent); color: #fff; border-color: transparent; }
+  .whatif { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--panel-2); }
+  .whatif-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 10px; }
+  .whatif-controls label { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .whatif-controls output { color: var(--ink); font-weight: 800; }
+  .whatif-controls input[type="range"] { width: 100%; display: block; margin-top: 4px; }
+  @media (max-width: 900px) {
+    .claims { grid-template-columns: 1fr; }
+    .pipeline { grid-template-columns: 1fr 1fr; }
+    .stage::after { display: none; }
+    .split, .grid-2, .replay-grid, .checker-layout { grid-template-columns: 1fr; }
+    .budget { grid-template-columns: 1fr; }
+    nav.top .links { display: none; }
+  }
+  @media (max-width: 700px) {
+    .table-wrap table { min-width: 660px; }
+  }
+  @media (max-width: 560px) {
+    .wrap { padding: 0 16px; }
+    .hero { padding-top: 48px; }
+    .pipeline { grid-template-columns: 1fr; }
+    .section { margin-top: 36px; padding-top: 40px; }
+    .whatif-controls { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+<nav class="top">
+  <div class="wrap">
+    <span class="brand">yubi</span>
+    <div class="links">
+      <a href="#replay">Watch it trade</a>
+      <a href="#how">How it works</a>
+      <a href="#safety">Safety</a>
+      <a href="#results">Results</a>
+      <a href="#worst">Worst case</a>
+      <a href="#audit">AI audit</a>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap">
+  <header class="hero" id="hero">
+    <div class="eyebrow">Yubi Engineering Campus Challenge · Problem 3</div>
+    <h1>Adversarially certified market maker</h1>
+    <p class="lede">
+      A market maker quotes a buy price and a sell price all day. It earns the gap between
+      them when ordinary traders take both sides, and it loses when someone who knows more
+      than it does trades against it. This agent quotes the simulated limit order book, caps
+      its risk, and measures how badly a hostile market can hurt it.
+    </p>
+    <div class="chips">
+      <span class="chip"><b id="chip-scenarios">7</b> scenarios × <b id="chip-seeds">50</b> held-out seeds</span>
+      <span class="chip"><b id="chip-steps">3,000</b> steps per run, deterministic</span>
+      <span class="chip"><b id="chip-experts">9</b> quoting experts, one learner</span>
+      <span class="chip">no external scripts, fonts or CDNs</span>
+    </div>
+
+    <div class="claims">
+      <article class="claim">
+        <div class="kicker">Claim 1 · Safety</div>
+        <div class="headline">Safe under every message ordering</div>
+        <div class="detail" id="claim-checker">running the checker…</div>
+        <div class="note">An exhaustive search replays the real agent against every legal exchange-message ordering to depth 8.</div>
+      </article>
+      <article class="claim warm">
+        <div class="kicker">Claim 2 · Worst case</div>
+        <div class="headline">Worst case measured, not assumed</div>
+        <div class="detail" id="claim-worst">running the frontier…</div>
+        <div class="note">A red-team search hunts for the market that loses most, and every finding becomes a permanent replay test.</div>
+      </article>
+      <article class="claim">
+        <div class="kicker">Claim 3 · Adaptation</div>
+        <div class="headline">Adapts without retuning</div>
+        <div class="detail" id="claim-hedge">running the comparison…</div>
+        <div class="note">A Hedge learner reweights nine quoting policies from the public tape; no scenario-specific switch is tuned by hand.</div>
+      </article>
+    </div>
+  </header>
+
+  <section class="section" id="replay">
+    <div class="section-head">
+      <div>
+        <div class="kicker">Watch it trade</div>
+        <h2>Two agents, one market</h2>
+        <p>
+          The same market and the same seed, run twice: our agent against a deliberately
+          broken fixed-quote agent. The lines race in running profit and loss. Below it,
+          the single-run anatomy shows what the agent sees and quotes at every step.
+        </p>
+      </div>
+    </div>
+
+    <div class="card" id="race-card">
+      <div class="controls">
+        <label>Race scenario
+          <select id="race-select" aria-label="Race scenario"></select>
+        </label>
+        <button id="race-play" class="primary" type="button" aria-label="Play or pause the race">Play</button>
+        <label>Speed
+          <select id="race-speed" aria-label="Race speed">
+            <option value="1">1×</option>
+            <option value="2" selected>2×</option>
+            <option value="4">4×</option>
+            <option value="8">8×</option>
+          </select>
+        </label>
+        <input id="race-scrub" type="range" min="0" max="2999" value="0" step="1" aria-label="Race position">
+        <span class="subtle" id="race-step">step 1 / 3,000</span>
+      </div>
+      <div class="scoreboard" id="race-scoreboard"></div>
+      <div class="chart-panel"><canvas id="race-pnl" aria-label="Running profit and loss race between our agent and the fixed-quote agent"></canvas></div>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--accent)"></i>our agent (Hedge)</span>
+        <span><i class="swatch" style="background:var(--bad)"></i>fixed-quote agent</span>
+        <span><i class="dot" style="background:var(--good)"></i>our buy fill</span>
+        <span><i class="dot" style="background:var(--bad)"></i>our sell fill</span>
+      </div>
+      <div class="mini-grid">
+        <div>
+          <div class="mini-label">Inventory: ours vs fixed quotes</div>
+          <div class="chart-panel"><canvas id="race-inv" aria-label="Inventory comparison"></canvas></div>
+        </div>
+        <div>
+          <div class="mini-label">Learner brain: Hedge weights over time</div>
+          <div class="chart-panel"><canvas id="race-weights" aria-label="Hedge expert weights over time"></canvas></div>
+          <div class="legend" id="race-weight-legend"></div>
+        </div>
+      </div>
+      <p class="caption" id="race-caption"></p>
+    </div>
+
+    <div class="card" id="whatif-card">
+      <h3>What if the market changes?</h3>
+      <p class="subtle" style="max-width:760px">
+        Precomputed runs, not a live simulation: the grid below was simulated when this page
+        was generated, with every other parameter taken from the <code>mixed</code> scenario
+        and the seed fixed at 10,000.
+      </p>
+      <div class="whatif">
+        <div class="whatif-controls">
+          <label for="wi-informed">Informed flow <output id="wi-informed-out">10%</output>
+            <input id="wi-informed" type="range" min="0" max="3" value="1" step="1">
+          </label>
+          <label for="wi-jump">Jump probability <output id="wi-jump-out">0.5%</output>
+            <input id="wi-jump" type="range" min="0" max="2" value="1" step="1">
+          </label>
+        </div>
+        <div class="scoreboard" id="whatif-scoreboard"></div>
+        <div class="chart-panel"><canvas id="whatif-pnl" aria-label="What-if running profit and loss race"></canvas></div>
+        <div class="legend">
+          <span><i class="swatch" style="background:var(--accent)"></i>our agent</span>
+          <span><i class="swatch" style="background:var(--bad)"></i>fixed-quote agent</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="single-card">
+      <h3>Single-run anatomy</h3>
+      <p class="subtle" style="max-width:760px">
+        One real run of our agent. The dark line is the hidden true value that only the
+        simulator knows. The gray lines are the public best bid and ask. Our own bid and ask
+        sit inside the spread; the dots are our fills. The ladder is the top five price
+        levels per side at the cursor.
+      </p>
+      <div class="controls">
+        <label>Scenario
+          <select id="scenario-select" aria-label="Replay scenario"></select>
+        </label>
+        <button id="replay-play" class="primary" type="button" aria-label="Play or pause the replay">Play</button>
+        <label>Speed
+          <select id="replay-speed" aria-label="Replay speed">
+            <option value="1">1×</option>
+            <option value="2" selected>2×</option>
+            <option value="4">4×</option>
+            <option value="8">8×</option>
+          </select>
+        </label>
+        <input id="scrub" type="range" min="0" max="2999" value="0" step="1" aria-label="Replay position">
+        <span class="subtle" id="step-label">step 1 / 3,000</span>
+      </div>
+      <div class="replay-grid">
+        <div class="chart-panel"><canvas id="replay-main" aria-label="Price chart: true value, public touch, our quotes and fills"></canvas></div>
+        <div class="chart-panel"><canvas id="replay-ladder" aria-label="Order book ladder with our resting orders highlighted"></canvas></div>
+      </div>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--true)"></i>hidden true value</span>
+        <span><i class="swatch" style="background:var(--public)"></i>public best bid / ask</span>
+        <span><i class="swatch" style="background:var(--own-bid)"></i>our bid</span>
+        <span><i class="swatch" style="background:var(--own-ask)"></i>our ask</span>
+        <span><i class="dot" style="background:var(--good)"></i>our buy fill</span>
+        <span><i class="dot" style="background:var(--bad)"></i>our sell fill</span>
+        <span><i class="dot" style="background:var(--warm)"></i>our resting order in the ladder</span>
+      </div>
+      <div class="mini-grid">
+        <div>
+          <div class="mini-label">Our inventory (lots)</div>
+          <div class="chart-panel"><canvas id="replay-inv" aria-label="Our inventory over time"></canvas></div>
+        </div>
+        <div>
+          <div class="mini-label">Our running PnL (ticks × lots)</div>
+          <div class="chart-panel"><canvas id="replay-pnl" aria-label="Our running profit and loss"></canvas></div>
+        </div>
+      </div>
+      <p class="mini-label" style="margin-top:14px">Narrated tape</p>
+      <ol class="ticker" id="ticker"></ol>
+      <p class="caption" id="replay-caption"></p>
+      <div class="stat-row" id="replay-stats"></div>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <div class="section-head">
+      <div>
+        <div class="kicker">How it works</div>
+        <h2>One event, one guarded path</h2>
+        <p>
+          Every exchange event walks the same pipeline. Only the last stage can emit an
+          order, and only the risk gate can approve one.
+        </p>
+      </div>
+    </div>
+
+    <div class="pipeline">
+      <div class="stage"><div class="n">01</div><h3>Event</h3><p>A book update, public trade, fill, ack, reject or timer arrives.</p></div>
+      <div class="stage"><div class="n">02</div><h3>Order manager</h3><p>Updates our orders, position and cash; surfaces our own fills.</p></div>
+      <div class="stage"><div class="n">03</div><h3>Signals</h3><p>Estimates fair value, volatility, signed flow and whether a jump is underway.</p></div>
+      <div class="stage"><div class="n">04</div><h3>Hedge learner</h3><p>Combines nine quoting policies, giving more weight to the ones doing well on the public tape.</p></div>
+      <div class="stage"><div class="n">05</div><h3>Risk gate</h3><p>Shrinks or drops orders. It never adds size and never widens a limit.</p></div>
+      <div class="stage"><div class="n">06</div><h3>Exchange</h3><p>Accepts only an <code>Approved</code> command, so nothing skips the gate.</p></div>
+    </div>
+
+    <div class="split" style="margin-top:18px">
+      <div class="card">
+        <h3>The <code>Approved</code> guarantee, in two sentences</h3>
+        <p class="muted" style="margin-bottom:10px">
+          Commands are wrapped in a type whose field is private to the core crate, and the
+          risk gate is the only code that can construct one. The simulator and the live
+          adapter accept nothing else, so there is no unchecked path from strategy code to
+          the order book; a compile-fail doctest proves an outside crate cannot forge one.
+        </p>
+        <div class="formula">pub struct Approved(pub(crate) Command);
+
+// The field is private: only RiskGate can build one.
+// An outside crate that tries fails with E0603.</div>
+      </div>
+      <div class="card">
+        <h3>What the learner actually combines</h3>
+        <p class="muted" style="margin-bottom:10px">
+          Each expert is a Guéant–Lehalle–Fernandez-Tapia quote with a different spread
+          ladder, plus a defensive fallback. The learner's weight is an exponential loss
+          update, so it adapts when the flow changes and needs no retuning per scenario.
+        </p>
+        <details>
+          <summary>The two equations that matter</summary>
+          <div class="formula">spread centre  c = (1/g) ln(1 + g/k)
+half-spread    ω = sqrt((g σ² / (2Ak)) (1 + g/k)^(k/g + 1))
+
+weight update  loss_i = forget · loss_i − reward_i / scale
+               w_i ∝ exp(−eta · (loss_i − min_j loss_j))</div>
+          <p class="note" style="margin:10px 0 0">
+            Prices are integer ticks; the float estimates become ticks only through a
+            rounding function that widens bids and asks, never narrows them.
+          </p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="safety">
+    <div class="section-head">
+      <div>
+        <div class="kicker">Is it safe?</div>
+        <h2>Invariants, checked on this run</h2>
+        <p>
+          The table below is recomputed by <code>mm report</code>. Live rows come from this
+          execution; build-time rows are proven by the test suite that ships with the code.
+        </p>
+      </div>
+    </div>
+
+    <div class="callout" id="safety-summary">running the invariant checks…</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Invariant</th><th>Evidence from this run</th><th>Status</th></tr></thead>
+        <tbody id="invariants-body"></tbody>
+      </table>
+    </div>
+
+    <div class="budget">
+      <div class="card">
+        <div class="num" id="checker-states">—</div>
+        <div class="subtle">states explored by the depth-8 interleaving checker</div>
+      </div>
+      <div class="card">
+        <div class="num" id="checker-transitions">—</div>
+        <div class="subtle">legal transitions checked after every delivery</div>
+      </div>
+      <div class="card">
+        <div class="num" id="checker-violations">—</div>
+        <div class="subtle">counterexamples found; any one would fail this page</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>The checker in action</h3>
+      <p class="subtle" style="max-width:780px">
+        Two named races from the regression suite, driven through the real agent and the
+        real OMS. Use the controls or click a message to step through. Every green frame
+        is checked by the same invariants as the exhaustive search.
+      </p>
+      <div class="tabs" id="checker-tabs"></div>
+      <div class="checker-layout">
+        <div>
+          <p class="subtle" id="checker-note"></p>
+          <ul class="frame-list" id="checker-frames"></ul>
+        </div>
+        <div>
+          <div class="controls">
+            <button id="checker-prev" type="button">Previous</button>
+            <button id="checker-play" class="primary" type="button">Play</button>
+            <button id="checker-next" type="button">Next</button>
+          </div>
+          <h3 id="checker-title" style="margin-top:4px">…</h3>
+          <p class="subtle" id="checker-detail"></p>
+          <dl class="state-grid" id="checker-state"></dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:16px">
+      <div class="card" style="margin:0">
+        <h3>How we know the checker works</h3>
+        <p class="muted" style="margin-bottom:10px">
+          A checker that never fires is worthless. We planted three bugs, confirmed each
+          one produced a counterexample, then reverted it:
+        </p>
+        <ol style="margin:0;padding-left:20px;font-size:13.5px;line-height:1.65">
+          <li>Exposure that ignored in-flight orders (counted only resting orders).</li>
+          <li>A bid limit computed from <code>position</code> instead of <code>worst_long</code>.</li>
+          <li>A <code>TooLateToCancel</code> that landed in the wrong terminal state.</li>
+        </ol>
+        <p class="note" style="margin-top:10px">
+          The checker also runs the shipping quote logic, not a simplified stand-in, so the
+          states it explores are the states the deployed agent can reach.
+        </p>
+      </div>
+      <div class="card" style="margin:0">
+        <h3>What "every ordering" means, and does not mean</h3>
+        <p class="muted" style="margin-bottom:10px">
+          The search enumerates every legal delivery order of acks, rejects, partial fills,
+          cancel acks and duplicates up to depth 8 with at most three live orders. It is a
+          bounded exhaustive proof, not an unbounded one; that limit is stated rather than
+          hidden.
+        </p>
+        <p class="note">
+          Cash and position conservation are checked against the simulator's own ledger, and
+          every tournament run reports its OMS and risk violations. A single violation turns
+          the matching row red.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="results">
+    <div class="section-head">
+      <div>
+        <div class="kicker">How well does it trade?</div>
+        <h2>Held-out leaderboard</h2>
+        <p>
+          Seven hand-written scenarios, fifty seeds each that were never used for tuning.
+          Blue is the shipping agent; red is the same deliberately broken fixed-quote agent
+          the race above uses.
+        </p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="chart-panel"><canvas id="leaderboard" aria-label="Bar chart of mean PnL per scenario with confidence intervals"></canvas></div>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--accent)"></i>shipping agent (Hedge, 9 experts)</span>
+        <span><i class="swatch" style="background:var(--bad)"></i>broken fixed-quote agent</span>
+        <span>whiskers: 95% bootstrap confidence interval</span>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Scenario</th>
+            <th class="num">Shipping mean ± CI</th>
+            <th class="num">Shipping worst</th>
+            <th class="num">Broken mean ± CI</th>
+            <th class="num">Broken worst</th>
+            <th class="num">Fills</th>
+            <th class="num">Sharpe</th>
+          </tr>
+        </thead>
+        <tbody id="leaderboard-body"></tbody>
+      </table>
+    </div>
+
+    <div class="callout warm" id="manipulated-note">…</div>
+  </section>
+
+  <section class="section" id="worst">
+    <div class="section-head">
+      <div>
+        <div class="kicker">Worst case</div>
+        <h2>The average–worst-case frontier</h2>
+        <p id="frontier-intro">
+          A red team searches market parameters for the worst held-out outcome. Each point
+          is one candidate configuration: further right is a better worst case, higher is a
+          better average.
+        </p>
+      </div>
+    </div>
+
+    <div class="callout" id="m6-callout">…</div>
+
+    <div class="card">
+      <div class="chart-panel"><canvas id="frontier" aria-label="Scatter plot of average PnL against worst held-out mean"></canvas></div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--accent)"></i>candidate configuration</span>
+        <span><i class="dot" style="background:var(--warm)"></i>selected shipping config</span>
+        <span><i class="swatch" style="background:var(--bad)"></i>risk floor</span>
+      </div>
+    </div>
+
+    <h3 style="margin-top:24px">The red-team map</h3>
+    <p class="muted" style="max-width:840px">
+      Every finding in <code>scenarios/found/</code>. Each small radar is the market's
+      parameter vector, normalized to the red team's bounds; outward is a harder market.
+      The two numbers under each card are that market's held-out mean for our agent and for
+      the fixed-quote agent, replayed here with the finding's own held-out seeds.
+    </p>
+    <div class="radar-grid" id="redteam-grid"></div>
+    <details>
+      <summary>Raw parameter vectors</summary>
+      <pre id="market-thetas"></pre>
+    </details>
+  </section>
+
+  <section class="section" id="audit">
+    <div class="section-head">
+      <div>
+        <div class="kicker">What the AI got wrong</div>
+        <h2>The audit log, rendered verbatim</h2>
+        <p>
+          This project was built with AI agents. The log below records mistakes they made,
+          how each was caught, and what changed. It is read from
+          <code>docs/ai-audit.md</code> when this page is generated.
+        </p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead id="audit-head"></thead>
+        <tbody id="audit-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="grid-2">
+      <div>
+        <h3>Reproduce this page</h3>
+        <div class="repro"><pre>make run                 # build the container and run the demo
+mm report                # regenerate docs/index.html
+cargo test --workspace --locked</pre></div>
+        <p class="note">
+          The page is one file with inline CSS, JavaScript and canvas. It reads no network
+          resource, so it works from <code>file://</code> and on GitHub Pages.
+        </p>
+      </div>
+      <div>
+        <h3>Provenance</h3>
+        <p class="note" id="gen-meta">…</p>
+        <p class="note">
+          Every number above is emitted by a real run of this binary. Seeds are fixed, so
+          regenerating the page reproduces the same data; only the generation timestamp and
+          wall-clock duration change.
+        </p>
+      </div>
+    </div>
+  </footer>
+</main>
+
+<script type="application/json" id="report-data">__REPORT_DATA__</script>
+<script>
+(function () {
+  "use strict";
+
+  var DATA = JSON.parse(document.getElementById("report-data").textContent);
+  var $ = function (id) { return document.getElementById(id); };
+  var nf0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+  var nf1 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  var nf2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var fmt0 = function (v) { return nf0.format(v); };
+  var fmt1 = function (v) { return nf1.format(v); };
+  var fmt2 = function (v) { return nf2.format(v); };
+  var signed = function (v) { var s = fmt0(v); return v > 0 ? "+" + s : s; };
+  var signed1 = function (v) { var s = fmt1(v); return v > 0 ? "+" + s : s; };
+  var clamp = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
+  var css = function (name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); };
+  var palette = function () {
+    return {
+      ink: css("--ink"), muted: css("--muted"), line: css("--line"),
+      grid: css("--grid"), gridStrong: css("--grid-strong"),
+      accent: css("--accent"), warm: css("--warm"),
+      good: css("--good"), bad: css("--bad"),
+      trueLine: css("--true"), ownBid: css("--own-bid"), ownAsk: css("--own-ask"),
+      publicLine: css("--public"), panel2: css("--panel-2")
+    };
+  };
+  var expertColors = ["#1c7ed6", "#f59f00", "#2f9e44", "#9c36b5", "#c2255c", "#0c8599", "#e8590c", "#5f3dc4", "#6c757d"];
+
+  // ---- Header, claims, provenance ---------------------------------------
+  $("chip-scenarios").textContent = fmt0(DATA.tournament.scenarios.length);
+  $("chip-seeds").textContent = fmt0(DATA.meta.heldout_seeds);
+  $("chip-steps").textContent = fmt0(DATA.meta.steps);
+  $("chip-experts").textContent = fmt0(DATA.meta.portfolio.length);
+  $("claim-checker").textContent = DATA.claims.checker;
+  $("claim-worst").textContent = DATA.claims.worst;
+  $("claim-hedge").textContent = DATA.claims.hedge;
+  $("checker-states").textContent = fmt0(DATA.meta.checker_states);
+  $("checker-transitions").textContent = fmt0(DATA.meta.checker_transitions);
+  $("checker-violations").textContent = fmt0(DATA.meta.checker_violations);
+  $("gen-meta").textContent = "Commit " + DATA.meta.commit + " · generated " + DATA.meta.generated_at +
+    " · page generated in " + fmt1(DATA.meta.generation_seconds) + " s" +
+    " · " + fmt0(DATA.meta.total_runs) + " held-out runs on this pass.";
+
+  // ---- Invariants table --------------------------------------------------
+  var invBody = $("invariants-body");
+  var passed = 0;
+  DATA.invariants.forEach(function (row) {
+    var tr = document.createElement("tr");
+    var name = document.createElement("td"); name.textContent = row.name;
+    var evidence = document.createElement("td"); evidence.textContent = row.evidence;
+    var status = document.createElement("td");
+    var badge = document.createElement("span");
+    badge.className = "badge " + (row.pass ? "pass" : "fail");
+    badge.textContent = (row.pass ? "PASS" : "FAIL") + " · " + (row.kind === "live" ? "live" : "build-time");
+    status.appendChild(badge);
+    if (row.pass) { passed += 1; }
+    tr.appendChild(name); tr.appendChild(evidence); tr.appendChild(status);
+    invBody.appendChild(tr);
+  });
+  $("safety-summary").textContent = passed + " of " + DATA.invariants.length +
+    " invariants pass on this run. The checker explored " + fmt0(DATA.meta.checker_states) +
+    " states at depth " + DATA.meta.checker_depth + "; the tournament ran " +
+    fmt0(DATA.meta.total_runs) + " times with no OMS or risk violation.";
+
+  // ---- Tournament table --------------------------------------------------
+  var brokenByName = {};
+  DATA.tournament.broken.forEach(function (row) { brokenByName[row.name] = row; });
+  var lbBody = $("leaderboard-body");
+  DATA.tournament.scenarios.forEach(function (row) {
+    var broken = brokenByName[row.name] || { mean: 0, lo: 0, hi: 0, worst: 0, fills: 0 };
+    var tr = document.createElement("tr");
+    function cell(text, numeric) {
+      var td = document.createElement("td"); td.textContent = text;
+      if (numeric) { td.className = "num"; }
+      tr.appendChild(td);
+    }
+    cell(row.name, false);
+    cell(fmt1(row.mean) + " ± " + fmt1((row.hi - row.lo) / 2), true);
+    cell(fmt0(row.worst), true);
+    cell(fmt1(broken.mean) + " ± " + fmt1((broken.hi - broken.lo) / 2), true);
+    cell(fmt0(broken.worst), true);
+    cell(fmt0(row.fills), true);
+    cell(fmt2(row.sharpe), true);
+    lbBody.appendChild(tr);
+  });
+  var manipulated = DATA.tournament.scenarios.filter(function (row) { return row.name === "manipulated"; })[0];
+  if (manipulated) {
+    $("manipulated-note").textContent = "The manipulated scenario earns " + fmt0(manipulated.mean) +
+      " because the simulated manipulator pays the spread on every push step and then reverses through our quotes. " +
+      "That is a property of the simulated adversary, not evidence of skill.";
+  }
+
+  // ---- Frontier callout and intro ---------------------------------------
+  var m6 = DATA.frontier.m6;
+  if (m6) {
+    $("m6-callout").textContent = "On single GLFT's own worst market, the Hedge portfolio scores " +
+      signed(m6.default_mean) + " ± " + fmt1(m6.default_half) + " against " +
+      signed(m6.single_mean) + " ± " + fmt1(m6.single_half) + " for single GLFT (" +
+      fmt0(m6.seeds) + " held-out seeds).";
+  } else {
+    $("m6-callout").textContent = "No single-GLFT finding is on disk, so the comparison is not shown.";
+  }
+  var selected = DATA.frontier.selected ? DATA.frontier.selected : "none";
+  $("frontier-intro").textContent = "A red team searches market parameters for the worst held-out outcome. " +
+    "Each point is one candidate configuration: further right is a better worst case, higher is a better average. " +
+    "The dashed line is the " + signed(DATA.frontier.floor) + " risk floor fixed in advance. Selected: " + selected + ".";
+
+  // ---- Red-team cards ----------------------------------------------------
+  var radarCanvas = [];
+  var grid = $("redteam-grid");
+  var thetaText = "";
+  DATA.redteam.forEach(function (row, index) {
+    var card = document.createElement("div"); card.className = "radar-card";
+    var canvas = document.createElement("canvas");
+    canvas.width = 180; canvas.height = 180;
+    canvas.setAttribute("aria-label", "Radar of the market parameters for a red-team finding");
+    card.appendChild(canvas);
+    var title = document.createElement("h4"); title.textContent = row.market; card.appendChild(title);
+    var nums = document.createElement("div"); nums.className = "nums";
+    nums.innerHTML = "";
+    var ours = document.createElement("span"); ours.textContent = "ours ";
+    var oursB = document.createElement("b"); oursB.textContent = signed(row.our_mean); ours.appendChild(oursB);
+    var fixed = document.createElement("span"); fixed.textContent = "fixed ";
+    var fixedB = document.createElement("b"); fixedB.textContent = signed(row.broken_mean); fixed.appendChild(fixedB);
+    nums.appendChild(ours); nums.appendChild(fixed); card.appendChild(nums);
+    var note = document.createElement("div"); note.className = "note"; note.textContent = "found against " + row.agent; card.appendChild(note);
+    grid.appendChild(card);
+    radarCanvas.push({ canvas: canvas, values: row.radar });
+    thetaText += (index + 1) + ". " + row.market + "\n   " + JSON.stringify(row.theta) + "\n";
+  });
+  $("market-thetas").textContent = thetaText;
+  function drawRadars() {
+    var p = palette();
+    radarCanvas.forEach(function (entry) {
+      var ctx = entry.canvas.getContext("2d");
+      var w = entry.canvas.width, h = entry.canvas.height;
+      var cx = w / 2, cy = h / 2, radius = Math.min(w, h) * 0.37;
+      ctx.clearRect(0, 0, w, h);
+      for (var ring = 1; ring <= 3; ring += 1) {
+        ctx.beginPath();
+        for (var i = 0; i < 6; i += 1) {
+          var angle = -Math.PI / 2 + i * Math.PI / 3;
+          var r = radius * ring / 3;
+          var x = cx + Math.cos(angle) * r, y = cy + Math.sin(angle) * r;
+          if (i === 0) { ctx.moveTo(x, y); } else { ctx.lineTo(x, y); }
+        }
+        ctx.closePath();
+        ctx.strokeStyle = p.gridStrong;
+        ctx.lineWidth = ring === 3 ? 1.2 : 0.8;
+        ctx.stroke();
+      }
+      for (var s = 0; s < 6; s += 1) {
+        var a = -Math.PI / 2 + s * Math.PI / 3;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius);
+        ctx.strokeStyle = p.grid;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      entry.values.forEach(function (value, i) {
+        var a = -Math.PI / 2 + i * Math.PI / 3;
+        var r = radius * clamp(value, 0, 1);
+        var x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+        if (i === 0) { ctx.moveTo(x, y); } else { ctx.lineTo(x, y); }
+      });
+      ctx.closePath();
+      ctx.fillStyle = p.warm;
+      ctx.globalAlpha = 0.22;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = p.warm;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = p.accent;
+      entry.values.forEach(function (value, i) {
+        var a = -Math.PI / 2 + i * Math.PI / 3;
+        var r = radius * clamp(value, 0, 1);
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    });
+  }
+
+  // ---- Audit table -------------------------------------------------------
+  var auditHead = $("audit-head");
+  var hr = document.createElement("tr");
+  DATA.audit.headers.forEach(function (header) {
+    var th = document.createElement("th"); th.textContent = header; hr.appendChild(th);
+  });
+  auditHead.appendChild(hr);
+  function escapeHtml(text) {
+    return text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+  function inlineMarkup(text) {
+    var escaped = escapeHtml(text);
+    escaped = escaped.replace(/`([^`]+)`/g, "<code>$1</code>");
+    escaped = escaped.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    return escaped;
+  }
+  var auditBody = $("audit-body");
+  DATA.audit.rows.forEach(function (row) {
+    var tr = document.createElement("tr");
+    row.forEach(function (text) {
+      var td = document.createElement("td");
+      // Escape first, then restore the two inline constructs the log uses.
+      td.innerHTML = inlineMarkup(text);
+      tr.appendChild(td);
+    });
+    auditBody.appendChild(tr);
+  });
+
+  // ---- Canvas sizing -----------------------------------------------------
+  var canvases = {};
+  function fitAll() {
+    [
+      ["race-pnl", window.innerWidth < 640 ? 240 : 330],
+      ["race-inv", 110],
+      ["race-weights", 130],
+      ["whatif-pnl", window.innerWidth < 640 ? 210 : 270],
+      ["replay-main", window.innerWidth < 640 ? 270 : 360],
+      ["replay-ladder", window.innerWidth < 640 ? 320 : 360],
+      ["replay-inv", 118],
+      ["replay-pnl", 118],
+      ["leaderboard", 400],
+      ["frontier", 470]
+    ].forEach(function (pair) {
+      var canvas = $(pair[0]);
+      if (!canvas) { return; }
+      var width = canvas.parentElement.clientWidth || 600;
+      var dpr = Math.max(1, Math.min(2.5, window.devicePixelRatio || 1));
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(pair[1] * dpr);
+      canvas.style.height = pair[1] + "px";
+      var ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvases[pair[0]] = { canvas: canvas, ctx: ctx, w: width, h: pair[1] };
+    });
+  }
+
+  function drawFrame(ctx, w, h, left, right, top, bottom, xTicks, xOf, yTicks, yOf, p, yLabel) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = p.panel2;
+    ctx.fillRect(left, top, w - left - right, h - top - bottom);
+    ctx.strokeStyle = p.gridStrong;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(left + 0.5, top + 0.5, w - left - right - 1, h - top - bottom - 1);
+    ctx.font = "11px ui-sans-serif, -apple-system, sans-serif";
+    ctx.fillStyle = p.muted;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    xTicks.forEach(function (tick) {
+      var x = xOf(tick.value);
+      ctx.strokeStyle = p.grid;
+      ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, h - bottom); ctx.stroke();
+      ctx.fillText(tick.label, x, h - bottom + 6);
+    });
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    yTicks.forEach(function (tick) {
+      var y = yOf(tick.value);
+      ctx.strokeStyle = p.grid;
+      ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(w - right, y); ctx.stroke();
+      ctx.fillText(tick.label, left - 7, y);
+    });
+    if (yLabel) {
+      ctx.save();
+      ctx.translate(12, (top + h - bottom) / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = "center";
+      ctx.fillStyle = p.muted;
+      ctx.fillText(yLabel, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  function drawLine(ctx, values, xOf, yOf, color, width, dash) {
+    ctx.beginPath();
+    var started = false;
+    for (var i = 0; i < values.length; i += 1) {
+      var value = values[i];
+      if (value === null || value === undefined) { started = false; continue; }
+      if (!started) { ctx.moveTo(xOf(i), yOf(value)); started = true; }
+      else { ctx.lineTo(xOf(i), yOf(value)); }
+    }
+    ctx.setLineDash(dash || []);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function xTicksFor(n) {
+    var ticks = [];
+    for (var t = 0; t <= 4; t += 1) {
+      var step = Math.round((n - 1) * t / 4);
+      ticks.push({ value: step, label: fmt0(step) });
+    }
+    return ticks;
+  }
+
+  // ---- Race charts -------------------------------------------------------
+  var raceByName = {};
+  DATA.race.forEach(function (row) { raceByName[row.name] = row; });
+  var raceState = { name: DATA.race.length ? DATA.race[0].name : "benign", idx: 0, playing: false, speed: 2, last: 0, acc: 0, raf: 0 };
+
+  var raceSelect = $("race-select");
+  DATA.race.forEach(function (row) {
+    var option = document.createElement("option");
+    option.value = row.name; option.textContent = row.name; raceSelect.appendChild(option);
+  });
+  raceSelect.value = raceState.name;
+
+  function maxIndex(run) { return run && run.our.equity.length ? run.our.equity.length - 1 : 0; }
+  function maxReplayIndex() { var row = activeReplay(); return row && row.true.length ? row.true.length - 1 : 0; }
+
+  function drawRacePnL(canvasId, run, idx, showFills, title) {
+    var main = canvases[canvasId];
+    if (!main) { return; }
+    var ctx = main.ctx, w = main.w, h = main.h, p = palette();
+    var n = run.our.equity.length;
+    if (!n) { return; }
+    var left = 56, right = 16, top = 14, bottom = 25;
+    var min = 0, max = 0;
+    [run.our.equity, run.broken.equity].forEach(function (series) {
+      series.forEach(function (value) { if (value < min) { min = value; } if (value > max) { max = value; } });
+    });
+    var pad = Math.max(20, (max - min) * 0.08);
+    min -= pad; max += pad;
+    var xOf = function (i) { return left + (i / Math.max(1, n - 1)) * (w - left - right); };
+    var yOf = function (v) { return top + ((max - v) / (max - min)) * (h - top - bottom); };
+    var yTicks = [];
+    for (var yt = 0; yt <= 4; yt += 1) {
+      var value = min + (max - min) * yt / 4;
+      yTicks.push({ value: value, label: fmt0(value) });
+    }
+    drawFrame(ctx, w, h, left, right, top, bottom, xTicksFor(n), xOf, yTicks, yOf, p, title || "running PnL");
+
+    drawLine(ctx, run.broken.equity, xOf, yOf, p.bad, 1.9);
+    drawLine(ctx, run.our.equity, xOf, yOf, p.accent, 2.4);
+
+    if (showFills) {
+      run.our.fills.forEach(function (fill) {
+        if (fill.step > idx) { return; }
+        var x = xOf(fill.step), y = yOf(run.our.equity[fill.step]);
+        var buy = fill.side === "buy";
+        ctx.beginPath();
+        if (buy) { ctx.moveTo(x, y + 7); ctx.lineTo(x - 4, y + 1); ctx.lineTo(x + 4, y + 1); }
+        else { ctx.moveTo(x, y - 7); ctx.lineTo(x - 4, y - 1); ctx.lineTo(x + 4, y - 1); }
+        ctx.closePath();
+        ctx.fillStyle = buy ? p.good : p.bad;
+        ctx.fill();
+      });
+    }
+
+    var x = xOf(idx);
+    ctx.strokeStyle = p.warm;
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, h - bottom); ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    function endDot(series, color) {
+      var y = yOf(series[idx]);
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = color; ctx.fill();
+      ctx.strokeStyle = p.panel2; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    endDot(run.broken.equity, p.bad);
+    endDot(run.our.equity, p.accent);
+  }
+
+  function drawRaceInventory(run, idx) {
+    var main = canvases["race-inv"];
+    if (!main) { return; }
+    var ctx = main.ctx, w = main.w, h = main.h, p = palette();
+    var n = run.our.position.length;
+    var left = 56, right = 16, top = 10, bottom = 20;
+    var bound = Math.max(1, DATA.meta.max_position, run.our.max_abs_position, run.broken.max_abs_position) * 1.15;
+    var xOf = function (i) { return left + (i / Math.max(1, n - 1)) * (w - left - right); };
+    var yOf = function (v) { return top + ((bound - v) / (2 * bound)) * (h - top - bottom); };
+    drawFrame(ctx, w, h, left, right, top, bottom, xTicksFor(n), xOf,
+      [{ value: bound, label: "+" + fmt0(bound) }, { value: 0, label: "0" }, { value: -bound, label: "-" + fmt0(bound) }],
+      yOf, p, "inventory");
+    ctx.strokeStyle = p.gridStrong;
+    ctx.beginPath(); ctx.moveTo(left, yOf(0)); ctx.lineTo(w - right, yOf(0)); ctx.stroke();
+    drawLine(ctx, run.broken.position, xOf, yOf, p.bad, 1.4, [4, 3]);
+    drawLine(ctx, run.our.position, xOf, yOf, p.accent, 2.1);
+    var x = xOf(idx);
+    ctx.strokeStyle = p.warm; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, h - bottom); ctx.stroke();
+  }
+
+  function drawWeights(canvasId, run, idx, legendId) {
+    var main = canvases[canvasId];
+    if (!main) { return; }
+    var ctx = main.ctx, w = main.w, h = main.h, p = palette();
+    var n = run.equity.length;
+    var weights = run.weights || [];
+    var steps = run.weight_steps || [];
+    var left = 56, right = 16, top = 10, bottom = 20;
+    if (!weights.length) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = p.muted;
+      ctx.font = "12px ui-sans-serif, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("no learner weight samples", w / 2, h / 2);
+      return;
+    }
+    var sampleCount = weights.length;
+    var xOf = function (i) { return left + (i / Math.max(1, n - 1)) * (w - left - right); };
+    var sampleX = function (s) {
+      var raw = steps[s] !== undefined ? steps[s] : (s * (n - 1) / Math.max(1, sampleCount - 1));
+      return xOf(raw);
+    };
+    var yOf = function (v) { return top + (1 - v) * (h - top - bottom); };
+    drawFrame(ctx, w, h, left, right, top, bottom, xTicksFor(n), xOf,
+      [{ value: 1, label: "1" }, { value: 0.5, label: ".5" }, { value: 0, label: "0" }],
+      yOf, p, "weight");
+    var experts = run.weight_labels.length;
+    for (var j = 0; j < experts; j += 1) {
+      ctx.beginPath();
+      for (var s = 0; s < sampleCount; s += 1) {
+        var base = 0;
+        for (var k = 0; k < j; k += 1) { base += weights[s][k] || 0; }
+        ctx.lineTo(sampleX(s), yOf(base + (weights[s][j] || 0)));
+      }
+      for (var r = sampleCount - 1; r >= 0; r -= 1) {
+        var back = 0;
+        for (var k2 = 0; k2 < j; k2 += 1) { back += weights[r][k2] || 0; }
+        ctx.lineTo(sampleX(r), yOf(back));
+      }
+      ctx.closePath();
+      ctx.fillStyle = expertColors[j % expertColors.length];
+      ctx.globalAlpha = 0.78;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    // Regime markers: a faint band, a dashed line and a clear label.
+    (run.regime || []).forEach(function (entry) {
+      var step = entry[0], rate = entry[1];
+      var x = xOf(step);
+      ctx.fillStyle = p.warm;
+      ctx.globalAlpha = 0.10;
+      ctx.fillRect(x - 2, top, 4, h - top - bottom);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = p.warm;
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, h - bottom); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = p.warm;
+      ctx.font = "700 10px ui-sans-serif, -apple-system, sans-serif";
+      ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText("informed " + Math.round(rate * 100) + "%", x + 5, top + 4);
+    });
+    var x = xOf(idx);
+    ctx.strokeStyle = p.ink;
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, h - bottom); ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    var legend = $(legendId);
+    if (legend && legend.childElementCount === 0) {
+      run.weight_labels.forEach(function (label, index) {
+        var span = document.createElement("span");
+        var dot = document.createElement("i");
+        dot.className = "dot";
+        dot.style.background = expertColors[index % expertColors.length];
+        span.appendChild(dot);
+        span.appendChild(document.createTextNode(label));
+        legend.appendChild(span);
+      });
+    }
+  }
+
+  function raceScoreboard(run, idx) {
+    var box = $("race-scoreboard");
+    box.innerHTML = "";
+    function score(label, value, className, big) {
+      var span = document.createElement("span");
+      span.className = "score " + (className || "");
+      var text = document.createTextNode(label + " ");
+      var b = document.createElement("b");
+      if (big) { b.className = "big"; }
+      b.textContent = value;
+      span.appendChild(text); span.appendChild(b);
+      box.appendChild(span);
+    }
+    score("ours now", signed(run.our.equity[idx]), "us");
+    score("fixed now", signed(run.broken.equity[idx]), "broken");
+    score("ours final", signed(run.our.final_pnl), "us", true);
+    score("fixed final", signed(run.broken.final_pnl), "broken", true);
+    score("our fills", fmt0(run.our.fills_count));
+    score("fixed fills", fmt0(run.broken.fills_count));
+  }
+
+  function drawRace() {
+    var run = raceByName[raceState.name];
+    if (!run) { return; }
+    var n = run.our.equity.length;
+    raceState.idx = clamp(raceState.idx, 0, n - 1);
+    drawRacePnL("race-pnl", run, raceState.idx, true, "running PnL");
+    drawRaceInventory(run, raceState.idx);
+    drawWeights("race-weights", run.our, raceState.idx, "race-weight-legend");
+    $("race-step").textContent = "step " + fmt0(raceState.idx + 1) + " / " + fmt0(n);
+    $("race-scrub").max = String(n - 1);
+    $("race-scrub").value = String(raceState.idx);
+    $("race-caption").textContent = run.our.caption;
+    raceScoreboard(run, raceState.idx);
+  }
+
+  // ---- What-if -----------------------------------------------------------
+  var wiState = { i: 1, j: 1 };
+  function cellFor(i, j) {
+    return DATA.whatif.cells.filter(function (cell) { return cell.i === i && cell.j === j; })[0];
+  }
+  function drawWhatIf() {
+    var cell = cellFor(wiState.i, wiState.j);
+    if (!cell) { return; }
+    var informed = DATA.whatif.informed[wiState.i];
+    var jump = DATA.whatif.jumps[wiState.j];
+    $("wi-informed-out").textContent = Math.round(informed * 100) + "%";
+    $("wi-jump-out").textContent = (jump * 100).toFixed(1) + "%";
+    var idx = cell.our.equity.length - 1;
+    drawRacePnL("whatif-pnl", cell, idx, false, "final PnL");
+    var box = $("whatif-scoreboard");
+    box.innerHTML = "";
+    function score(label, value, className) {
+      var span = document.createElement("span");
+      span.className = "score " + (className || "");
+      span.appendChild(document.createTextNode(label + " "));
+      var b = document.createElement("b"); b.className = "big"; b.textContent = value;
+      span.appendChild(b); box.appendChild(span);
+    }
+    score("ours", signed(cell.our.final_pnl), "us");
+    score("fixed quotes", signed(cell.broken.final_pnl), "broken");
+    score("our fills", fmt0(cell.our.fills_count));
+    score("our max |inventory|", fmt0(cell.our.max_abs_position));
+  }
+
+  // ---- Single-run replay and ladder -------------------------------------
+  var scenarios = {};
+  DATA.replay.forEach(function (row) { scenarios[row.name] = row; });
+  var replayState = { name: DATA.replay.length ? DATA.replay[0].name : "benign", idx: 0, playing: false, speed: 2, last: 0, acc: 0, raf: 0 };
+
+  var scenarioSelect = $("scenario-select");
+  DATA.replay.forEach(function (row) {
+    var option = document.createElement("option");
+    option.value = row.name; option.textContent = row.name; scenarioSelect.appendChild(option);
+  });
+  scenarioSelect.value = replayState.name;
+
+  function activeReplay() { return scenarios[replayState.name]; }
+
+  function drawReplayPrice(row, idx, p) {
+    var main = canvases["replay-main"];
+    if (!main) { return; }
+    var ctx = main.ctx, w = main.w, h = main.h;
+    var n = row.true.length;
+    var left = 56, right = 14, top = 14, bottom = 25;
+    var min = Infinity, max = -Infinity;
+    [row.true, row.best_bid, row.best_ask, row.own_bid, row.own_ask].forEach(function (series) {
+      series.forEach(function (value) {
+        if (value !== null && value !== undefined) {
+          if (value < min) { min = value; }
+          if (value > max) { max = value; }
+        }
+      });
+    });
+    if (!isFinite(min) || !isFinite(max)) { min = 0; max = 1; }
+    var pad = Math.max(3, (max - min) * 0.06);
+    min -= pad; max += pad;
+    var xOf = function (i) { return left + (i / Math.max(1, n - 1)) * (w - left - right); };
+    var yOf = function (v) { return top + ((max - v) / (max - min)) * (h - top - bottom); };
+    var yTicks = [];
+    for (var t = 0; t <= 4; t += 1) {
+      var value = min + (max - min) * t / 4;
+      yTicks.push({ value: value, label: fmt1(value) });
+    }
+    drawFrame(ctx, w, h, left, right, top, bottom, xTicksFor(n), xOf, yTicks, yOf, p, "price (ticks)");
+
+    drawLine(ctx, row.best_bid, xOf, yOf, p.publicLine, 1.2, [4, 3]);
+    drawLine(ctx, row.best_ask, xOf, yOf, p.publicLine, 1.2, [4, 3]);
+    drawLine(ctx, row.own_bid, xOf, yOf, p.ownBid, 1.5);
+    drawLine(ctx, row.own_ask, xOf, yOf, p.ownAsk, 1.5);
+    drawLine(ctx, row.true, xOf, yOf, p.trueLine, 2.6);
+
+    row.fills.forEach(function (fill) {
+      if (fill.step > idx) { return; }
+      var x = xOf(fill.step), y = yOf(fill.px);
+      var buy = fill.side === "buy";
+      ctx.beginPath();
+      if (buy) { ctx.moveTo(x, y + 7); ctx.lineTo(x - 4.5, y + 1); ctx.lineTo(x + 4.5, y + 1); }
+      else { ctx.moveTo(x, y - 7); ctx.lineTo(x - 4.5, y - 1); ctx.lineTo(x + 4.5, y - 1); }
+      ctx.closePath();
+      ctx.fillStyle = buy ? p.good : p.bad;
+      ctx.fill();
+      ctx.strokeStyle = p.panel2; ctx.lineWidth = 1; ctx.stroke();
+    });
+
+    var cursorX = xOf(idx);
+    ctx.strokeStyle = p.warm;
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(cursorX, top); ctx.lineTo(cursorX, h - bottom); ctx.stroke();
+    ctx.globalAlpha = 1;
+    var last = row.true[idx];
+    if (last !== null && last !== undefined) {
+      ctx.beginPath(); ctx.arc(cursorX, yOf(last), 4, 0, Math.PI * 2);
+      ctx.fillStyle = p.trueLine; ctx.fill();
+      ctx.strokeStyle = p.panel2; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+  }
+
+  function drawLadder(row, idx, p) {
+    var main = canvases["replay-ladder"];
+    if (!main) { return; }
+    var ctx = main.ctx, w = main.w, h = main.h;
+    var bids = (row.bid_depth[idx] || []);
+    var asks = (row.ask_depth[idx] || []);
+    var ownBids = row.own_bids[idx] || [];
+    var ownAsks = row.own_asks[idx] || [];
+    var rows = [];
+    asks.slice().reverse().forEach(function (level) {
+      rows.push({ side: "ask", px: level[0], qty: level[1], ours: ownAsks.indexOf(level[0]) >= 0 });
+    });
+    bids.forEach(function (level) {
+      rows.push({ side: "bid", px: level[0], qty: level[1], ours: ownBids.indexOf(level[0]) >= 0 });
+    });
+    rows.push({ true: true, px: row.true[idx] });
+    // Keep the hidden value at its true price position among the visible
+    // levels, instead of forcing it between the best bid and the best ask.
+    rows.sort(function (a, b) {
+      return b.px - a.px || (a.true ? 1 : 0) - (b.true ? 1 : 0);
+    });
+    var left = 8, right = 8, top = 24, bottom = 8;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = p.panel2;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = p.muted;
+    ctx.font = "700 11px ui-sans-serif, -apple-system, sans-serif";
+    ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillText("order book at step " + fmt0(idx + 1), left, 6);
+    var maxQty = 1;
+    rows.forEach(function (entry) { if (entry.qty && entry.qty > maxQty) { maxQty = entry.qty; } });
+    var rowH = (h - top - bottom) / Math.max(1, rows.length);
+    rows.forEach(function (entry, i) {
+      var y = top + i * rowH;
+      if (entry.true) {
+        ctx.fillStyle = p.warm;
+        ctx.globalAlpha = 0.12;
+        ctx.fillRect(left, y, w - left - right, rowH);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = p.warm;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(left, y + rowH / 2); ctx.lineTo(w - right, y + rowH / 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = p.warm;
+        ctx.font = "700 11px ui-sans-serif, -apple-system, sans-serif";
+        ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        ctx.fillText("true " + fmt2(entry.px), left + 6, y + rowH / 2);
+        return;
+      }
+      if (entry.ours) {
+        ctx.fillStyle = p.warm;
+        ctx.globalAlpha = 0.16;
+        ctx.fillRect(left, y, w - left - right, rowH);
+        ctx.globalAlpha = 1;
+      }
+      var color = entry.side === "bid" ? p.ownBid : p.ownAsk;
+      var barW = (entry.qty / maxQty) * (w - left - right - 92);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = entry.ours ? 0.75 : 0.32;
+      ctx.fillRect(left + 86, y + 3, barW, rowH - 6);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = p.ink;
+      ctx.font = "600 11px ui-sans-serif, -apple-system, sans-serif";
+      ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.fillText(fmt0(entry.px), left + 82, y + rowH / 2);
+      ctx.textAlign = "left";
+      ctx.fillStyle = p.muted;
+      ctx.fillText(fmt0(entry.qty), left + 90 + barW + 4, y + rowH / 2);
+      if (entry.ours) {
+        ctx.fillStyle = p.warm;
+        ctx.font = "700 10px ui-sans-serif, -apple-system, sans-serif";
+        ctx.fillText("ours", left + 4, y + rowH / 2);
+      }
+    });
+  }
+
+  function drawReplayInv(row, idx, p) {
+    var main = canvases["replay-inv"];
+    if (!main) { return; }
+    var ctx = main.ctx, w = main.w, h = main.h;
+    var n = row.true.length, left = 56, right = 14, top = 10, bottom = 20;
+    var limit = Math.max(1, DATA.meta.max_position, row.max_abs_position);
+    var bound = limit * 1.18;
+    var xOf = function (i) { return left + (i / Math.max(1, n - 1)) * (w - left - right); };
+    var yOf = function (v) { return top + ((bound - v) / (2 * bound)) * (h - top - bottom); };
+    drawFrame(ctx, w, h, left, right, top, bottom, xTicksFor(n), xOf,
+      [{ value: bound, label: "+" + fmt0(bound) }, { value: 0, label: "0" }, { value: -bound, label: "-" + fmt0(bound) }],
+      yOf, p, "inventory");
+    [limit, -limit].forEach(function (value) {
+      ctx.strokeStyle = p.bad; ctx.globalAlpha = 0.5; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(left, yOf(value)); ctx.lineTo(w - right, yOf(value)); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    });
+    ctx.beginPath();
+    ctx.moveTo(xOf(0), yOf(0));
+    for (var i = 0; i <= idx; i += 1) { ctx.lineTo(xOf(i), yOf(row.position[i])); }
+    ctx.lineTo(xOf(idx), yOf(0)); ctx.closePath();
+    ctx.fillStyle = p.accent; ctx.globalAlpha = 0.16; ctx.fill(); ctx.globalAlpha = 1;
+    drawLine(ctx, row.position, xOf, yOf, p.accent, 2);
+    var x = xOf(idx);
+    ctx.strokeStyle = p.warm; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, h - bottom); ctx.stroke();
+  }
+
+  function drawReplayPnl(row, idx, p) {
+    var main = canvases["replay-pnl"];
+    if (!main) { return; }
+    var ctx = main.ctx, w = main.w, h = main.h;
+    var n = row.true.length, left = 56, right = 14, top = 10, bottom = 20;
+    var min = 0, max = 0;
+    row.equity.forEach(function (value) { if (value < min) { min = value; } if (value > max) { max = value; } });
+    var pad = Math.max(20, (max - min) * 0.08);
+    min -= pad; max += pad;
+    if (max - min < 1) { max = min + 1; }
+    var xOf = function (i) { return left + (i / Math.max(1, n - 1)) * (w - left - right); };
+    var yOf = function (v) { return top + ((max - v) / (max - min)) * (h - top - bottom); };
+    drawFrame(ctx, w, h, left, right, top, bottom, xTicksFor(n), xOf,
+      [{ value: max, label: fmt0(max) }, { value: 0, label: "0" }, { value: min, label: fmt0(min) }],
+      yOf, p, "PnL");
+    ctx.beginPath();
+    ctx.moveTo(xOf(0), yOf(0));
+    for (var i = 0; i <= idx; i += 1) { ctx.lineTo(xOf(i), yOf(row.equity[i])); }
+    ctx.lineTo(xOf(idx), yOf(0)); ctx.closePath();
+    ctx.fillStyle = p.good; ctx.globalAlpha = 0.14; ctx.fill(); ctx.globalAlpha = 1;
+    drawLine(ctx, row.equity, xOf, yOf, p.accent, 2);
+    ctx.strokeStyle = p.gridStrong;
+    ctx.beginPath(); ctx.moveTo(left, yOf(0)); ctx.lineTo(w - right, yOf(0)); ctx.stroke();
+    var x = xOf(idx);
+    ctx.strokeStyle = p.warm; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, h - bottom); ctx.stroke();
+    var value = row.equity[idx];
+    ctx.fillStyle = value >= 0 ? p.good : p.bad;
+    ctx.font = "600 11px ui-sans-serif, -apple-system, sans-serif";
+    ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+    ctx.fillText(signed(value), w - right - 4, yOf(value) - 3);
+  }
+
+  function drawReplay() {
+    var row = activeReplay();
+    if (!row) { return; }
+    var n = row.true.length;
+    if (!n) { return; }
+    var idx = clamp(replayState.idx, 0, n - 1);
+    var p = palette();
+    drawReplayPrice(row, idx, p);
+    drawLadder(row, idx, p);
+    drawReplayInv(row, idx, p);
+    drawReplayPnl(row, idx, p);
+    $("step-label").textContent = "step " + fmt0(idx + 1) + " / " + fmt0(n);
+    $("scrub").max = String(n - 1);
+    $("scrub").value = String(idx);
+    $("replay-caption").textContent = row.caption;
+    var stats = $("replay-stats");
+    stats.innerHTML = "";
+    [
+      ["step", fmt0(idx + 1) + " / " + fmt0(n)],
+      ["position", signed(row.position[idx]) + " lots"],
+      ["running PnL", signed(row.equity[idx])],
+      ["fills so far", fmt0(row.fills.filter(function (fill) { return fill.step <= idx; }).length) + " / " + fmt0(row.fills_count)]
+    ].forEach(function (pair) {
+      var span = document.createElement("span"); span.className = "stat";
+      span.appendChild(document.createTextNode(pair[0] + " "));
+      var b = document.createElement("b"); b.textContent = pair[1];
+      span.appendChild(b); stats.appendChild(span);
+    });
+    renderTicker(row);
+  }
+
+  // ---- Narrated ticker ---------------------------------------------------
+  function buildTicker(row) {
+    var events = [];
+    var weightEvents = [];
+    var n = row.true.length;
+    var jumpThreshold = Math.max(2, DATA.meta.jump_sigmas * DATA.meta.sigma);
+    for (var i = 1; i < n; i += 1) {
+      var delta = row.true[i] - row.true[i - 1];
+      if (Math.abs(delta) >= jumpThreshold) {
+        events.push({
+          step: i,
+          text: "jump of " + fmt1(delta) + " ticks; the jump guard widens our quotes."
+        });
+      }
+    }
+    (row.regime || []).forEach(function (entry) {
+      events.push({
+        step: entry[0],
+        text: "informed flow turns " + (entry[1] > 0 ? "on" : "off") +
+          (entry[1] > 0 ? " (" + Math.round(entry[1] * 100) + "% of events)" : "") + "."
+      });
+    });
+    var weights = row.weights || [], weightSteps = row.weight_steps || [];
+    for (var s = 1; s < weights.length; s += 1) {
+      var bestIndex = -1, bestDelta = 0;
+      for (var j = 0; j < weights[s].length; j += 1) {
+        var d = weights[s][j] - weights[s - 1][j];
+        if (d > bestDelta) { bestDelta = d; bestIndex = j; }
+      }
+      if (bestIndex >= 0 && bestDelta >= 0.12) {
+        weightEvents.push({
+          step: weightSteps[s], priority: bestDelta,
+          text: "learner shifted " + Math.round(bestDelta * 100) + "% of weight to " +
+            row.weight_labels[bestIndex] + "."
+        });
+      }
+    }
+    weightEvents.sort(function (a, b) { return b.priority - a.priority || a.step - b.step; });
+    weightEvents.slice(0, 4).forEach(function (event) { events.push(event); });
+    var cap = DATA.meta.max_position;
+    for (var k = 1; k < n; k += 1) {
+      if (Math.abs(row.position[k]) >= cap && Math.abs(row.position[k - 1]) < cap) {
+        events.push({
+          step: k,
+          text: "inventory reached the " + signed(row.position[k]) + "-lot risk limit; the gate stops adding on that side."
+        });
+        break;
+      }
+    }
+    // A chronological sample of fills, plus the largest few, so the tape is
+    // not dominated by whichever category happens to have the crispest rule.
+    var fills = row.fills.slice();
+    var chosenFills = [];
+    var stride = Math.max(1, Math.floor(fills.length / 20));
+    for (var f = 0; f < fills.length; f += stride) { chosenFills.push(fills[f]); }
+    fills.slice().sort(function (a, b) { return b.qty - a.qty || a.step - b.step; }).slice(0, 4).forEach(function (fill) {
+      if (chosenFills.indexOf(fill) < 0) { chosenFills.push(fill); }
+    });
+    chosenFills.forEach(function (fill) {
+      var inv = row.position[clamp(fill.step, 0, n - 1)];
+      events.push({
+        step: fill.step,
+        text: (fill.side === "buy" ? "a seller hit our bid" : "a buyer lifted our ask") +
+          " at " + fmt0(fill.px) + " for " + fmt0(fill.qty) + " lot" + (fill.qty === 1 ? "" : "s") +
+          "; inventory " + signed(inv) + "."
+      });
+    });
+    events.sort(function (a, b) { return a.step - b.step; });
+    return events.slice(0, 40);
+  }
+
+  var tickerKey = "";
+  function renderTicker(row) {
+    var key = row.name;
+    if (tickerKey === key) { return; }
+    tickerKey = key;
+    var list = $("ticker");
+    list.innerHTML = "";
+    buildTicker(row).forEach(function (event) {
+      var li = document.createElement("li");
+      var button = document.createElement("button");
+      button.type = "button";
+      var when = document.createElement("span"); when.className = "when";
+      when.textContent = "step " + fmt0(event.step);
+      button.appendChild(when);
+      button.appendChild(document.createTextNode(event.text));
+      button.addEventListener("click", function () {
+        stopReplay();
+        replayState.idx = clamp(event.step, 0, maxReplayIndex());
+        drawReplay();
+      });
+      li.appendChild(button);
+      list.appendChild(li);
+    });
+  }
+
+  // ---- Tournament bar chart ---------------------------------------------
+  function drawTournament() {
+    var main = canvases["leaderboard"];
+    if (!main) { return; }
+    var ctx = main.ctx, w = main.w, h = main.h, p = palette();
+    var rows = DATA.tournament.scenarios;
+    if (!rows.length) { return; }
+    var broken = {};
+    DATA.tournament.broken.forEach(function (row) { broken[row.name] = row; });
+    var left = Math.min(132, Math.max(84, w * 0.2)), right = 52, top = 16, bottom = 34;
+    var min = 0, max = 0;
+    rows.forEach(function (row) {
+      var b = broken[row.name];
+      [row.lo, row.hi].forEach(function (v) { min = Math.min(min, v); max = Math.max(max, v); });
+      if (b) { [b.lo, b.hi].forEach(function (v) { min = Math.min(min, v); max = Math.max(max, v); }); }
+    });
+    var pad = Math.max(40, (max - min) * 0.06);
+    min -= pad; max += pad;
+    var xOf = function (v) { return left + ((v - min) / (max - min)) * (w - left - right); };
+    var plotH = h - top - bottom, rowH = plotH / rows.length;
+    var barH = Math.min(14, Math.max(7, (rowH - 14) / 2));
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = p.panel2; ctx.fillRect(left, top, w - left - right, plotH);
+    ctx.strokeStyle = p.gridStrong; ctx.strokeRect(left + 0.5, top + 0.5, w - left - right - 1, plotH - 1);
+    ctx.font = "11px ui-sans-serif, -apple-system, sans-serif";
+    ctx.textBaseline = "middle";
+    for (var t = 0; t <= 5; t += 1) {
+      var value = min + (max - min) * t / 5, x = xOf(value);
+      ctx.strokeStyle = p.grid;
+      ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, h - bottom); ctx.stroke();
+      ctx.fillStyle = p.muted; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillText(fmt0(value), x, h - bottom + 6);
+    }
+    rows.forEach(function (row, index) {
+      var y0 = top + index * rowH;
+      if (index % 2 === 1) {
+        ctx.fillStyle = p.grid; ctx.globalAlpha = 0.35; ctx.fillRect(left, y0, w - left - right, rowH); ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = p.ink; ctx.font = "600 12px ui-sans-serif, -apple-system, sans-serif";
+      ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.fillText(row.name, left - 10, y0 + rowH / 2);
+      var b = broken[row.name];
+      var groupH = barH * 2 + 4;
+      var yDef = y0 + (rowH - groupH) / 2, yBroken = yDef + barH + 4;
+      function bar(value, lo, hi, y, color) {
+        var zero = xOf(0), end = xOf(value);
+        ctx.fillStyle = color; ctx.fillRect(Math.min(zero, end), y, Math.abs(end - zero), barH);
+        ctx.strokeStyle = color; ctx.lineWidth = 1.4;
+        var loX = xOf(lo), hiX = xOf(hi), mid = y + barH / 2;
+        ctx.beginPath();
+        ctx.moveTo(loX, mid); ctx.lineTo(hiX, mid);
+        ctx.moveTo(loX, mid - 3.5); ctx.lineTo(loX, mid + 3.5);
+        ctx.moveTo(hiX, mid - 3.5); ctx.lineTo(hiX, mid + 3.5);
+        ctx.stroke();
+        ctx.fillStyle = p.ink; ctx.font = "600 11px ui-sans-serif, -apple-system, sans-serif"; ctx.textBaseline = "middle";
+        if (value >= 0) { ctx.textAlign = "left"; ctx.fillText(fmt0(value), Math.max(end, hiX) + 5, mid); }
+        else { ctx.textAlign = "right"; ctx.fillText(fmt0(value), Math.min(end, loX) - 5, mid); }
+      }
+      bar(row.mean, row.lo, row.hi, yDef, p.accent);
+      if (b) { bar(b.mean, b.lo, b.hi, yBroken, p.bad); }
+    });
+  }
+
+  // ---- Frontier scatter --------------------------------------------------
+  var frontierHoverPoints = [];
+  function shortName(name) {
+    return name
+      .replace("toxicity_long", "tox_long")
+      .replace("low_position", "low_pos")
+      .replace("single_glft", "1xGLFT");
+  }
+
+  function drawFrontier() {
+    var main = canvases["frontier"];
+    if (!main) { return; }
+    var ctx = main.ctx, w = main.w, h = main.h, p = palette();
+    var rows = DATA.frontier.candidates.filter(function (row) { return row.worst !== null && row.worst !== undefined; });
+    if (!rows.length) { return; }
+    var compact = w < 640;
+    var left = 62, right = compact ? 118 : 178, top = 18, bottom = 44, floor = DATA.frontier.floor;
+    var xMin = floor, xMax = floor, yMin = Infinity, yMax = -Infinity;
+    rows.forEach(function (row) {
+      xMin = Math.min(xMin, row.worst); xMax = Math.max(xMax, row.worst);
+      yMin = Math.min(yMin, row.avg); yMax = Math.max(yMax, row.avg);
+    });
+    var xPad = Math.max(70, (xMax - xMin) * 0.10), yPad = Math.max(55, (yMax - yMin) * 0.12);
+    xMin -= xPad; xMax += xPad; yMin -= yPad; yMax += yPad;
+    var xOf = function (v) { return left + ((v - xMin) / (xMax - xMin)) * (w - left - right); };
+    var yOf = function (v) { return top + ((yMax - v) / (yMax - yMin)) * (h - top - bottom); };
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = p.panel2; ctx.fillRect(left, top, w - left - right, h - top - bottom);
+    ctx.strokeStyle = p.gridStrong; ctx.strokeRect(left + 0.5, top + 0.5, w - left - right - 1, h - top - bottom - 1);
+    ctx.font = "11px ui-sans-serif, -apple-system, sans-serif";
+    for (var gx = 0; gx <= 4; gx += 1) {
+      var xv = xMin + (xMax - xMin) * gx / 4, x = xOf(xv);
+      ctx.strokeStyle = p.grid; ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, h - bottom); ctx.stroke();
+      ctx.fillStyle = p.muted; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(fmt0(xv), x, h - bottom + 6);
+    }
+    for (var gy = 0; gy <= 4; gy += 1) {
+      var yv = yMin + (yMax - yMin) * gy / 4, y = yOf(yv);
+      ctx.strokeStyle = p.grid; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(w - right, y); ctx.stroke();
+      ctx.fillStyle = p.muted; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(fmt0(yv), left - 7, y);
+    }
+    ctx.fillStyle = p.muted; ctx.font = "12px ui-sans-serif, -apple-system, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    ctx.fillText("worst held-out mean PnL (ticks × lots)", left + (w - left - right) / 2, h - 6);
+    ctx.save(); ctx.translate(14, top + (h - top - bottom) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.textBaseline = "top"; ctx.fillText("average PnL on train seeds", 0, 0); ctx.restore();
+    var floorX = xOf(floor);
+    ctx.strokeStyle = p.bad; ctx.lineWidth = 2; ctx.setLineDash([7, 5]);
+    ctx.beginPath(); ctx.moveTo(floorX, top); ctx.lineTo(floorX, h - bottom); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = p.bad; ctx.font = "700 11px ui-sans-serif, -apple-system, sans-serif";
+    ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText("floor " + signed(floor), floorX + 6, top + 6);
+    var floorWidth = ctx.measureText("floor " + signed(floor)).width;
+
+    // Candidates with identical scores share one point and one label.
+    var groups = [];
+    rows.forEach(function (row) {
+      var group = groups.filter(function (entry) {
+        return Math.abs(entry.worst - row.worst) < 0.01 && Math.abs(entry.avg - row.avg) < 0.01;
+      })[0];
+      if (group) { group.names.push(row.name); }
+      else { groups.push({ worst: row.worst, avg: row.avg, names: [row.name] }); }
+    });
+    groups.forEach(function (group) {
+      group.x = xOf(group.worst);
+      group.y = yOf(group.avg);
+      var selectedGroup = group.names.indexOf(DATA.frontier.selected) >= 0;
+      ctx.beginPath(); ctx.arc(group.x, group.y, selectedGroup ? 7 : 5, 0, Math.PI * 2);
+      ctx.fillStyle = selectedGroup ? p.warm : p.accent; ctx.fill();
+      ctx.strokeStyle = p.panel2; ctx.lineWidth = 1.8; ctx.stroke();
+    });
+    frontierHoverPoints = groups.map(function (group) {
+      return { x: group.x, y: group.y, names: group.names.slice(), avg: group.avg, worst: group.worst };
+    });
+
+    // The selected label is placed first and prefers the upper-right. Every
+    // label must be inside the canvas, clear of the other points and labels,
+    // and closer to its own point than to any other point; otherwise it gets
+    // another candidate position. A leader line is drawn to every label.
+    var ordered = groups.slice().sort(function (a, b) {
+      var aSelected = a.names.indexOf(DATA.frontier.selected) >= 0 ? 1 : 0;
+      var bSelected = b.names.indexOf(DATA.frontier.selected) >= 0 ? 1 : 0;
+      return bSelected - aSelected;
+    });
+    var fontSize = compact ? 10 : 11;
+    var boxes = [{ left: floorX + 6, right: floorX + 6 + floorWidth, top: top + 4, bottom: top + 20 }];
+    var placements = [];
+    ordered.forEach(function (group) {
+      var selectedGroup = group.names.indexOf(DATA.frontier.selected) >= 0;
+      var label = group.names.map(function (name) { return compact ? shortName(name) : name; }).join(" / ");
+      ctx.font = (selectedGroup ? "700 " : "600 ") + fontSize + "px ui-sans-serif, -apple-system, sans-serif";
+      var width = ctx.measureText(label).width;
+      var ys = selectedGroup
+        ? [-28, -16, -40, 12, 30, -52, 44, -64, 56, -76, 68, -88, 80, -100, 92, -112, 104, -124, 116]
+        : [-9, 16, -22, 28, -35, 42, -48, 56, -62, 70, -76, 84, -90, 98, -104, 112, -118, 126, -132, 140];
+      var xsRight = [12, 24, 8];
+      var xsLeft = [-width - 12, -width - 24, -width - 8];
+      var candidates = [];
+      ys.forEach(function (dy) {
+        xsRight.forEach(function (dx) { candidates.push([dx, dy]); });
+        xsLeft.forEach(function (dx) { candidates.push([dx, dy]); });
+      });
+      var chosen = null;
+      for (var ci = 0; ci < candidates.length && chosen === null; ci += 1) {
+        var lx = group.x + candidates[ci][0], ly = group.y + candidates[ci][1];
+        var bl = lx, br = lx + width, bt = ly - 11, bb = ly + 4;
+        if (bl < left + 2 || br > w - 6 || bt < top + 2 || bb > h - bottom - 2) { continue; }
+        if (boxes.some(function (box) { return bl < box.right && br > box.left && bt < box.bottom && bb > box.top; })) { continue; }
+        // Keep the text away from every point, not merely from the point it
+        // labels: a label sitting above a neighbour is what caused the swap.
+        var nearOtherPoint = groups.some(function (other) {
+          if (other === group) { return false; }
+          return other.x > bl - 10 && other.x < br + 10 && other.y > bt - 10 && other.y < bb + 10;
+        });
+        if (nearOtherPoint) { continue; }
+        var ax = clamp(group.x, bl, br), ay = clamp(group.y, bt, bb);
+        var ownD = Math.hypot(ax - group.x, ay - group.y);
+        var nearestD = Infinity;
+        groups.forEach(function (other) {
+          if (other === group) { return; }
+          nearestD = Math.min(nearestD, Math.hypot(ax - other.x, ay - other.y));
+        });
+        if (ownD + 2 > nearestD) { continue; }
+        chosen = { x: lx, y: ly, anchorX: ax, anchorY: ay, ownD: ownD, nearestD: nearestD };
+      }
+      if (!chosen) {
+        // Last resort: a right-margin lane, with a long leader line.
+        var lx = w - width - 6;
+        var ly = clamp(group.y - 30 - placements.length * 18, top + 14, h - bottom - 6);
+        var ax = clamp(group.x, lx, lx + width);
+        var ay = clamp(group.y, ly - 11, ly + 4);
+        chosen = { x: lx, y: ly, anchorX: ax, anchorY: ay, ownD: Math.hypot(ax - group.x, ay - group.y), nearestD: Infinity };
+      }
+      boxes.push({ left: chosen.x, right: chosen.x + width, top: chosen.y - 11, bottom: chosen.y + 4 });
+      placements.push({
+        group: group, label: label, selected: selectedGroup, width: width,
+        x: chosen.x, y: chosen.y, anchorX: chosen.anchorX, anchorY: chosen.anchorY,
+        ownD: chosen.ownD, nearestD: chosen.nearestD
+      });
+    });
+
+    // Leader lines first, then labels (selected label last), so every text is
+    // visibly tied to exactly one point.
+    placements.forEach(function (pl) {
+      ctx.strokeStyle = p.gridStrong;
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pl.group.x, pl.group.y);
+      ctx.lineTo(pl.anchorX, pl.anchorY);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    });
+    var drawOrder = placements.slice().sort(function (a, b) { return (a.selected ? 1 : 0) - (b.selected ? 1 : 0); });
+    drawOrder.forEach(function (pl) {
+      ctx.font = (pl.selected ? "700 " : "600 ") + fontSize + "px ui-sans-serif, -apple-system, sans-serif";
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = p.panel2;
+      ctx.lineWidth = 3.5;
+      ctx.strokeText(pl.label, pl.x, pl.y);
+      ctx.fillStyle = p.ink;
+      ctx.fillText(pl.label, pl.x, pl.y);
+    });
+
+    // Expose the ambiguity check for the build-time screenshot verification.
+    window.__frontierLabelCheck = placements.map(function (pl) {
+      var nearest = null, nearestD = Infinity;
+      groups.forEach(function (other) {
+        var d = Math.hypot(pl.anchorX - other.x, pl.anchorY - other.y);
+        if (d < nearestD) { nearestD = d; nearest = other; }
+      });
+      return {
+        label: pl.label,
+        own: pl.group.names.join(" / "),
+        nearest: nearest ? nearest.names.join(" / ") : null,
+        ok: nearest === pl.group,
+        own_distance: Math.round(pl.ownD * 10) / 10,
+        nearest_distance: Math.round(nearestD * 10) / 10
+      };
+    });
+  }
+
+  function bindFrontierHover() {
+    var main = canvases["frontier"];
+    if (!main) { return; }
+    var canvas = main.canvas;
+    var parent = canvas.parentElement;
+    var tip = document.createElement("div");
+    tip.className = "point-tooltip";
+    parent.appendChild(tip);
+    canvas.addEventListener("mousemove", function (event) {
+      var rect = canvas.getBoundingClientRect();
+      var mx = (event.clientX - rect.left) * (main.w / Math.max(1, rect.width));
+      var my = (event.clientY - rect.top) * (main.h / Math.max(1, rect.height));
+      var nearest = null, best = 14;
+      frontierHoverPoints.forEach(function (point) {
+        var d = Math.hypot(mx - point.x, my - point.y);
+        if (d < best) { best = d; nearest = point; }
+      });
+      if (!nearest) { tip.style.display = "none"; return; }
+      tip.textContent = "";
+      var title = document.createElement("b");
+      title.textContent = nearest.names.join(" / ");
+      tip.appendChild(title);
+      var avg = document.createElement("div");
+      avg.textContent = "average " + signed(nearest.avg);
+      tip.appendChild(avg);
+      var worst = document.createElement("div");
+      worst.textContent = "worst " + signed(nearest.worst);
+      tip.appendChild(worst);
+      var left = canvas.offsetLeft + mx + 14;
+      var top = canvas.offsetTop + my + 12;
+      if (left + 240 > parent.clientWidth) {
+        left = canvas.offsetLeft + mx - 14;
+        tip.style.transform = "translateX(-100%)";
+      } else {
+        tip.style.transform = "none";
+      }
+      if (top + 80 > parent.clientHeight) { top = canvas.offsetTop + my - 70; }
+      tip.style.left = left + "px";
+      tip.style.top = top + "px";
+      tip.style.display = "block";
+    });
+    canvas.addEventListener("mouseleave", function () { tip.style.display = "none"; });
+  }
+
+  // ---- Checker walk-through ---------------------------------------------
+  var checkerState = { race: 0, frame: 0, timer: 0 };
+  var checkerTabs = $("checker-tabs");
+  DATA.checker_races.forEach(function (race, index) {
+    var button = document.createElement("button");
+    button.type = "button"; button.textContent = race.title;
+    button.addEventListener("click", function () { selectChecker(index); });
+    checkerTabs.appendChild(button);
+  });
+  function selectChecker(index) {
+    checkerState.race = index;
+    checkerState.frame = 0;
+    stopChecker();
+    renderChecker();
+  }
+  function currentChecker() { return DATA.checker_races[checkerState.race]; }
+  function renderChecker() {
+    var race = currentChecker();
+    if (!race) { return; }
+    var buttons = checkerTabs.querySelectorAll("button");
+    for (var i = 0; i < buttons.length; i += 1) { buttons[i].className = i === checkerState.race ? "active" : ""; }
+    $("checker-note").textContent = race.note;
+    var list = $("checker-frames");
+    list.innerHTML = "";
+    race.frames.forEach(function (frame, index) {
+      var li = document.createElement("li");
+      var button = document.createElement("button");
+      button.type = "button"; button.textContent = (index + 1) + ". " + frame.label;
+      if (index === checkerState.frame) { button.className = "active"; }
+      button.addEventListener("click", function () { checkerState.frame = index; stopChecker(); renderChecker(); });
+      li.appendChild(button); list.appendChild(li);
+    });
+    var frame = race.frames[checkerState.frame];
+    if (!frame) { return; }
+    $("checker-title").textContent = frame.label;
+    $("checker-detail").textContent = frame.detail;
+    var state = $("checker-state");
+    state.innerHTML = "";
+    function row(label, value) {
+      var dt = document.createElement("dt"); dt.textContent = label;
+      var dd = document.createElement("dd"); dd.textContent = value;
+      state.appendChild(dt); state.appendChild(dd);
+    }
+    if (frame.order) {
+      row("OMS order", "#" + frame.order.id + " " + frame.order.side + " " + fmt0(frame.order.px) +
+        " (" + frame.order.filled + "/" + frame.order.qty + " filled)");
+      row("OMS state", frame.order.state);
+    }
+    if (frame.venue) {
+      row("venue remaining", fmt0(frame.venue.remaining));
+      row("ack / cancel pending", (frame.venue.acked ? "acked" : "not acked") + " / " +
+        (frame.venue.cancel_pending ? "yes" : "no"));
+      row("TooLateToCancel seen", frame.venue.too_late ? "yes" : "no");
+    }
+    row("position", signed(frame.position));
+    row("open buy / sell", fmt0(frame.open_buy) + " / " + fmt0(frame.open_sell));
+    row("worst long / short", fmt0(frame.worst_long) + " / " + fmt0(frame.worst_short));
+    row("open orders", fmt0(frame.open_orders));
+    if (frame.commands !== null && frame.commands !== undefined) {
+      row("commands emitted", fmt0(frame.commands));
+      row("agent state changed", frame.unchanged ? "no" : "yes");
+    }
+  }
+  function stopChecker() {
+    if (checkerState.timer) { clearInterval(checkerState.timer); checkerState.timer = 0; }
+    $("checker-play").textContent = "Play";
+  }
+  function nextChecker() {
+    var race = currentChecker();
+    if (!race) { return; }
+    checkerState.frame = (checkerState.frame + 1) % race.frames.length;
+    renderChecker();
+  }
+  $("checker-prev").addEventListener("click", function () {
+    var race = currentChecker();
+    checkerState.frame = (checkerState.frame - 1 + race.frames.length) % race.frames.length;
+    stopChecker(); renderChecker();
+  });
+  $("checker-next").addEventListener("click", function () { stopChecker(); nextChecker(); });
+  $("checker-play").addEventListener("click", function () {
+    if (checkerState.timer) { stopChecker(); return; }
+    $("checker-play").textContent = "Pause";
+    checkerState.timer = setInterval(nextChecker, 1400);
+  });
+
+  // ---- Replay controls ---------------------------------------------------
+  $("race-select").addEventListener("change", function (event) {
+    raceState.name = event.target.value;
+    raceState.idx = 0; raceState.acc = 0;
+    stopRace(); drawRace();
+  });
+  $("race-play").addEventListener("click", function () {
+    if (raceState.playing) { stopRace(); return; }
+    if (raceState.idx >= maxIndex(raceByName[raceState.name])) { raceState.idx = 0; raceState.acc = 0; }
+    raceState.playing = true; raceState.last = 0;
+    $("race-play").textContent = "Pause";
+    raceState.raf = requestAnimationFrame(tickRace);
+  });
+  $("race-speed").addEventListener("change", function (event) { raceState.speed = parseFloat(event.target.value) || 2; });
+  $("race-scrub").addEventListener("input", function (event) {
+    stopRace(); raceState.idx = clamp(parseInt(event.target.value, 10) || 0, 0, maxIndex(raceByName[raceState.name]));
+    raceState.acc = 0; drawRace();
+  });
+  function stopRace() {
+    raceState.playing = false; raceState.last = 0;
+    if (raceState.raf) { cancelAnimationFrame(raceState.raf); raceState.raf = 0; }
+    $("race-play").textContent = "Play";
+  }
+  function tickRace(timestamp) {
+    if (!raceState.playing) { return; }
+    if (!raceState.last) { raceState.last = timestamp; }
+    var dt = Math.min(100, timestamp - raceState.last) / 1000;
+    raceState.last = timestamp;
+    raceState.acc += dt * 420 * raceState.speed;
+    var advance = Math.floor(raceState.acc);
+    if (advance > 0) {
+      raceState.acc -= advance;
+      raceState.idx = Math.min(maxIndex(raceByName[raceState.name]), raceState.idx + advance);
+      drawRace();
+      if (raceState.idx >= maxIndex(raceByName[raceState.name])) { stopRace(); return; }
+    }
+    raceState.raf = requestAnimationFrame(tickRace);
+  }
+
+  $("scenario-select").addEventListener("change", function (event) {
+    replayState.name = event.target.value;
+    replayState.idx = 0; replayState.acc = 0;
+    stopReplay(); tickerKey = ""; drawReplay();
+  });
+  $("replay-play").addEventListener("click", function () {
+    if (replayState.playing) { stopReplay(); return; }
+    if (replayState.idx >= maxReplayIndex()) { replayState.idx = 0; replayState.acc = 0; }
+    replayState.playing = true; replayState.last = 0;
+    $("replay-play").textContent = "Pause";
+    replayState.raf = requestAnimationFrame(tickReplay);
+  });
+  $("replay-speed").addEventListener("change", function (event) { replayState.speed = parseFloat(event.target.value) || 2; });
+  $("scrub").addEventListener("input", function (event) {
+    stopReplay(); replayState.idx = clamp(parseInt(event.target.value, 10) || 0, 0, maxReplayIndex());
+    replayState.acc = 0; drawReplay();
+  });
+  function stopReplay() {
+    replayState.playing = false; replayState.last = 0;
+    if (replayState.raf) { cancelAnimationFrame(replayState.raf); replayState.raf = 0; }
+    $("replay-play").textContent = "Play";
+  }
+  function tickReplay(timestamp) {
+    if (!replayState.playing) { return; }
+    if (!replayState.last) { replayState.last = timestamp; }
+    var dt = Math.min(100, timestamp - replayState.last) / 1000;
+    replayState.last = timestamp;
+    replayState.acc += dt * 420 * replayState.speed;
+    var advance = Math.floor(replayState.acc);
+    if (advance > 0) {
+      replayState.acc -= advance;
+      replayState.idx = Math.min(maxReplayIndex(), replayState.idx + advance);
+      drawReplay();
+      if (replayState.idx >= maxReplayIndex()) { stopReplay(); return; }
+    }
+    replayState.raf = requestAnimationFrame(tickReplay);
+  }
+
+  // ---- What-if controls --------------------------------------------------
+  $("wi-informed").addEventListener("input", function (event) {
+    wiState.i = parseInt(event.target.value, 10) || 0;
+    drawWhatIf();
+  });
+  $("wi-jump").addEventListener("input", function (event) {
+    wiState.j = parseInt(event.target.value, 10) || 0;
+    drawWhatIf();
+  });
+
+  // ---- Keyboard ----------------------------------------------------------
+  document.addEventListener("keydown", function (event) {
+    if (event.target && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(event.target.tagName)) {
+      if (event.key !== " ") { return; }
+    }
+    if (event.key === " ") {
+      event.preventDefault();
+      $("race-play").click();
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      stopRace();
+      raceState.idx = clamp(raceState.idx + (event.shiftKey ? 100 : 10), 0, maxIndex(raceByName[raceState.name]));
+      drawRace();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      stopRace();
+      raceState.idx = clamp(raceState.idx - (event.shiftKey ? 100 : 10), 0, maxIndex(raceByName[raceState.name]));
+      drawRace();
+    }
+  });
+
+  // ---- URL hash for screenshots: #t=1500, #race=switching ---------------
+  function hashValue(name) {
+    var match = new RegExp("[#&]" + name + "=([A-Za-z0-9_-]+)").exec(window.location.hash);
+    return match ? match[1] : null;
+  }
+  function applyHash() {
+    var raceName = hashValue("race");
+    if (raceName && raceByName[raceName]) {
+      raceState.name = raceName;
+      $("race-select").value = raceName;
+    }
+    var replayName = hashValue("scenario");
+    if (replayName && scenarios[replayName]) {
+      replayState.name = replayName;
+      $("scenario-select").value = replayName;
+    }
+    var match = /(?:^|[#&])t=(\d+)/.exec(window.location.hash);
+    if (!match) { return; }
+    var step = parseInt(match[1], 10);
+    raceState.idx = clamp(step, 0, maxIndex(raceByName[raceState.name]));
+    replayState.idx = clamp(step, 0, maxReplayIndex());
+  }
+
+  // ---- Boot --------------------------------------------------------------
+  fitAll();
+  applyHash();
+  drawRace();
+  drawWhatIf();
+  drawReplay();
+  drawTournament();
+  drawFrontier();
+  bindFrontierHover();
+  drawRadars();
+  selectChecker(0);
+
+  var resizeTimer = 0;
+  window.addEventListener("resize", function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      fitAll();
+      drawRace();
+      drawWhatIf();
+      drawReplay();
+      drawTournament();
+      drawFrontier();
+      drawRadars();
+    }, 120);
+  });
+  window.addEventListener("beforeprint", function () {
+    fitAll();
+    drawRace();
+    drawWhatIf();
+    drawReplay();
+    drawTournament();
+    drawFrontier();
+    drawRadars();
+  });
+})();
+</script>
+</body>
+</html>

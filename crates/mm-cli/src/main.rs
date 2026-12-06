@@ -14,8 +14,10 @@ mod cmd_frontier;
 mod cmd_live;
 mod cmd_redteam;
 mod cmd_replay;
+mod cmd_report;
 mod cmd_sim;
 mod common;
+mod term;
 
 #[derive(Debug, Parser)]
 #[command(name = "mm", version, about = "Adversarially certified market maker")]
@@ -35,7 +37,11 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Invariant suite, held-out tournament, small red-team pass, replay.
-    Demo,
+    Demo {
+        /// Control ANSI colour: auto (TTY only), always, or never.
+        #[arg(long, value_enum, default_value_t = term::ColorChoice::Auto)]
+        color: term::ColorChoice,
+    },
     /// Run one scenario.
     Sim {
         #[arg(long)]
@@ -66,6 +72,12 @@ enum Command {
     },
     /// on_event latency percentiles over a recorded event stream.
     BenchAgent,
+    /// Write one self-contained HTML page explaining the project.
+    Report {
+        /// Output path (default docs/index.html, served by GitHub Pages).
+        #[arg(long, default_value = "docs/index.html")]
+        out: PathBuf,
+    },
     /// Connect to the live tournament. Only with --features live.
     #[cfg(feature = "live")]
     Live {
@@ -78,7 +90,7 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     let cfg = load(&cli.config, &cli.set)?;
     match cli.command {
-        Command::Demo => cmd_demo::run(&cfg),
+        Command::Demo { color } => cmd_demo::run(&cfg, color),
         Command::Sim { scenario, seed } => cmd_sim::run(&cfg, &scenario, seed),
         Command::Bench { seeds } => cmd_bench::run(&cfg, seeds),
         Command::Redteam => cmd_redteam::run(&cfg),
@@ -89,6 +101,7 @@ fn main() -> Result<()> {
             floor,
         } => cmd_frontier::run(&cli.config, &cli.set, search, train_seeds, floor),
         Command::BenchAgent => cmd_bench_agent::run(&cfg),
+        Command::Report { out } => cmd_report::run(&cfg, &cli.config, &cli.set, &out),
         #[cfg(feature = "live")]
         Command::Live { url } => cmd_live::run(&cfg, &url),
     }
